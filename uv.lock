@@ -598,11 +598,14 @@ wheels = [
 
 [[package]]
 name = "rbt-mcp-server"
-version = "0.1.0"
+version = "0.1.3"
 source = { editable = "." }
 dependencies = [
+    { name = "jsonschema" },
     { name = "mcp" },
     { name = "pyyaml" },
+    { name = "referencing" },
+    { name = "rpds-py" },
 ]
 
 [package.optional-dependencies]
@@ -619,10 +622,13 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mcp", specifier = ">=0.1.0" },
+    { name = "jsonschema", specifier = ">=4.0.0" },
+    { name = "mcp", specifier = ">=1.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.0.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=4.0.0" },
     { name = "pyyaml", specifier = ">=6.0.0" },
+    { name = "referencing", specifier = ">=0.30.0" },
+    { name = "rpds-py", specifier = ">=0.20.0" },
 ]
 provides-extras = ["dev"]
 

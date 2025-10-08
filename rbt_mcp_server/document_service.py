@@ -15,12 +15,7 @@ from pathlib import Path
 from typing import Dict, Any, Optional, List
 import sys
 
-# Add converter module to path
-converter_path = os.path.join(os.path.dirname(__file__), '..', 'converter')
-if converter_path not in sys.path:
-    sys.path.insert(0, converter_path)
-
-from converter import MarkdownConverter
+from .converter import MarkdownConverter
 from .path_resolver import PathResolver
 from .cache import DocumentCache
 from .models import PathInfo
