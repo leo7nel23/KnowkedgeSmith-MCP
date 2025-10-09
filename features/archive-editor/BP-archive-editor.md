@@ -7,7 +7,7 @@ requirement: REQ-archive-editor
 ---
 
 <!-- info-section -->
-> status: Draft
+> status: In Progress
 > update_date: 2025-10-09
 > summary_context: 透過 git tag 封存 editor 實作，清理相關代碼，保留完整恢復能力
 
