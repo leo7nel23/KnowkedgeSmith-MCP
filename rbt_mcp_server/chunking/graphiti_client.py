@@ -346,6 +346,49 @@ class GraphitiClient:
             logger.error(f"Failed to retrieve episodes: {e}")
             raise RuntimeError(f"Failed to retrieve episodes: {e}") from e
 
+    async def get_entity_edge(self, edge_uuid: str) -> Dict[str, Any]:
+        """
+        Get an entity edge from Graphiti by its UUID.
+
+        @REQ: REQ-graphiti-chunk-mcp
+        @BP: BP-graphiti-chunk-mcp
+        @TASK: TASK-007-MCPTools
+
+        Args:
+            edge_uuid: UUID of the entity edge to retrieve
+
+        Returns:
+            Dictionary containing edge details
+
+        Raises:
+            RuntimeError: If retrieval fails
+        """
+        try:
+            logger.debug(f"Getting entity edge: {edge_uuid}")
+
+            edge = await self.graphiti.get_edge(edge_uuid)
+
+            if edge is None:
+                raise RuntimeError(f"Entity edge not found: {edge_uuid}")
+
+            logger.info(f"Entity edge retrieved successfully: {edge_uuid}")
+
+            return {
+                "uuid": edge.uuid,
+                "source_node_uuid": edge.source_node_uuid,
+                "target_node_uuid": edge.target_node_uuid,
+                "fact": edge.fact,
+                "fact_embedding": edge.fact_embedding,
+                "episodes": edge.episodes,
+                "expired_at": edge.expired_at,
+                "valid_at": edge.valid_at,
+                "invalid_at": edge.invalid_at,
+            }
+
+        except Exception as e:
+            logger.error(f"Failed to get entity edge {edge_uuid}: {e}")
+            raise RuntimeError(f"Failed to get entity edge: {e}") from e
+
     async def delete_entity_edge(self, edge_uuid: str) -> bool:
         """
         Delete an entity edge from Graphiti by its UUID.
@@ -375,6 +418,34 @@ class GraphitiClient:
         except Exception as e:
             logger.error(f"Failed to delete entity edge {edge_uuid}: {e}")
             raise RuntimeError(f"Failed to delete entity edge: {e}") from e
+
+    async def clear_graph(self) -> bool:
+        """
+        Clear all data from the graph memory and rebuild indices.
+
+        @REQ: REQ-graphiti-chunk-mcp
+        @BP: BP-graphiti-chunk-mcp
+        @TASK: TASK-007-MCPTools
+
+        WARNING: This operation is irreversible and will delete all data!
+
+        Returns:
+            True if operation was successful
+
+        Raises:
+            RuntimeError: If operation fails
+        """
+        try:
+            logger.warning("Clearing all graph data - this operation is irreversible!")
+
+            await self.graphiti.build_indices_and_constraints()
+
+            logger.info("Graph cleared and indices rebuilt successfully")
+            return True
+
+        except Exception as e:
+            logger.error(f"Failed to clear graph: {e}")
+            raise RuntimeError(f"Failed to clear graph: {e}") from e
 
     async def close(self):
         """

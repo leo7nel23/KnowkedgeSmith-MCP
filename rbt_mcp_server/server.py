@@ -155,6 +155,36 @@ async def delete_episode(uuid: str) -> Dict[str, str]:
 
 
 @mcp.tool()
+async def get_entity_edge(uuid: str) -> Dict[str, Any]:
+    """
+    Get an entity edge from the graph memory by its UUID.
+
+    Args:
+        uuid: UUID of the entity edge to retrieve
+
+    Returns:
+        Entity edge dictionary containing edge details:
+        {
+            "uuid": "edge-uuid",
+            "source_node_uuid": "source-uuid",
+            "target_node_uuid": "target-uuid",
+            "fact": "relationship description",
+            "episodes": ["episode-uuid-1", "episode-uuid-2"],
+            "valid_at": "2025-01-01T00:00:00Z",
+            "invalid_at": null
+        }
+
+    Example:
+        get_entity_edge(uuid="edge-uuid-123")
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+    """
+    return await graphiti_tools.get_entity_edge_impl(uuid=uuid)
+
+
+@mcp.tool()
 async def delete_entity_edge(uuid: str) -> Dict[str, str]:
     """
     Delete an entity edge from the graph memory.
@@ -173,6 +203,27 @@ async def delete_entity_edge(uuid: str) -> Dict[str, str]:
     @TASK: TASK-007-MCPTools
     """
     return await graphiti_tools.delete_entity_edge_impl(uuid=uuid)
+
+
+@mcp.tool()
+async def clear_graph() -> Dict[str, str]:
+    """
+    Clear all data from the graph memory and rebuild indices.
+
+    WARNING: This operation is irreversible and will delete all data from the graph!
+    Use with extreme caution.
+
+    Returns:
+        Success message dictionary
+
+    Example:
+        clear_graph()
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+    """
+    return await graphiti_tools.clear_graph_impl()
 
 
 @mcp.tool()

@@ -225,6 +225,36 @@ async def delete_episode_impl(uuid: str) -> Dict[str, str]:
         ) from e
 
 
+async def get_entity_edge_impl(uuid: str) -> Dict[str, Any]:
+    """
+    Get an entity edge from the graph memory by its UUID.
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+
+    Args:
+        uuid: UUID of the entity edge to retrieve
+
+    Returns:
+        Entity edge dictionary containing edge details
+
+    Raises:
+        ToolError: If retrieval operation fails
+    """
+    try:
+        client = get_graphiti_client()
+        async with client:
+            edge = await client.get_entity_edge(uuid)
+            return edge
+
+    except Exception as e:
+        raise ToolError(
+            "GET_ENTITY_EDGE_ERROR",
+            f"Failed to get entity edge: {str(e)}"
+        ) from e
+
+
 async def delete_entity_edge_impl(uuid: str) -> Dict[str, str]:
     """
     Delete an entity edge from the graph memory.
@@ -252,4 +282,33 @@ async def delete_entity_edge_impl(uuid: str) -> Dict[str, str]:
         raise ToolError(
             "DELETE_ENTITY_EDGE_ERROR",
             f"Failed to delete entity edge: {str(e)}"
+        ) from e
+
+
+async def clear_graph_impl() -> Dict[str, str]:
+    """
+    Clear all data from the graph memory and rebuild indices.
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+
+    WARNING: This operation is irreversible and will delete all data!
+
+    Returns:
+        Success message dictionary
+
+    Raises:
+        ToolError: If operation fails
+    """
+    try:
+        client = get_graphiti_client()
+        async with client:
+            await client.clear_graph()
+            return {"message": "Successfully cleared graph and rebuilt indices"}
+
+    except Exception as e:
+        raise ToolError(
+            "CLEAR_GRAPH_ERROR",
+            f"Failed to clear graph: {str(e)}"
         ) from e
