@@ -8,7 +8,7 @@ requirement: REQ-archive-editor
 ---
 
 <!-- info-section -->
-> status: Pending
+> status: Done
 > update_date: 2025-10-09
 > dependencies: [TASK-001-git-tag-backup]
 
@@ -97,21 +97,24 @@ requirement: REQ-archive-editor
 
 <!-- id: blk-execution-summary, type: list -->
 **執行摘要與產出**
-  - **實際耗時**: [待填寫] 小時 (預估: 0.3 小時)
-  - **執行狀態**: [待填寫] ✅ 完成 / ⚠️ 部分完成 / ❌ 需重做
-  - **關鍵產出**: 清理後的 codebase
-  - **程式碼變更統計**: [待填寫] lines removed, [X] files deleted
+  - **實際耗時**: 0.4 小時 (預估: 0.3 小時)
+  - **執行狀態**: ✅ 完成
+  - **關鍵產出**: 清理後的 codebase，只保留 graphiti 和 chunking 功能
+  - **程式碼變更統計**: ~900 lines removed (server.py 重寫), 9 files deleted
+  - **完成日期**: 2025-10-09
 
 <!-- id: blk-problems-table, type: table -->
 **問題與解決記錄**
 | 問題描述 | 解決方案 | 耗時 | 可預防? |
 |----------|----------|------|---------|
-| [待填寫] | [待填寫] | [X]min | ✅/❌ |
+| path_resolver 被 add_document 依賴 | 保留 path_resolver.py（add_document 需要） | 5min | ✅ 應提前檢查依賴 |
+| models.py 和 errors.py 被保留功能依賴 | 保留這些模組（path_resolver 和 graphiti_tools 需要） | 5min | ✅ 應提前檢查依賴 |
 
 <!-- id: blk-technical-debt, type: list -->
 **技術債務與重構建議**
   - **技術債務**: 無
   - **重構建議**: 考慮清理 pyproject.toml 中可能不再需要的 editor 相關依賴
   - **關鍵檔案清單**:
-    - rbt_mcp_server/server.py - 已更新移除 editor 註冊
-    - tests/test_server.py - 已更新移除 editor 測試
+    - rbt_mcp_server/server.py - 已重寫，只保留 graphiti 工具
+    - 已刪除：document_service.py, cache.py, templates/, tests/tools/, tests/test_*.py
+    - 保留：path_resolver.py, models.py, errors.py, converter/（被 chunking 依賴）
