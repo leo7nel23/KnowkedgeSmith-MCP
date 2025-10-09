@@ -7,7 +7,7 @@ requirement: REQ-archive-editor
 ---
 
 <!-- info-section -->
-> status: In Progress
+> status: Done
 > update_date: 2025-10-09
 > summary_context: 透過 git tag 封存 editor 實作，清理相關代碼，保留完整恢復能力
 
@@ -83,19 +83,41 @@ requirement: REQ-archive-editor
 **實作進度追蹤**
 | 組件名稱 | 對應 Tasks | 實作狀態 | 完成度 | 備註 |
 |----------|------------|--------|--------|------|
-| Git Tag 建立與驗證 | TASK-001 | Pending | 0% | 必須先完成，確保可恢復 |
-| Editor 代碼清理 | TASK-002 | Pending | 0% | 依賴 TASK-001 |
-| 文件更新與功能驗證 | TASK-003 | Pending | 0% | 依賴 TASK-002 |
+| Git Tag 建立與驗證 | TASK-001 | Done | 100% | Tag v-with-editor 已建立並推送至 remote |
+| Editor 代碼清理 | TASK-002 | Done | 100% | 刪除 27 個檔案，9000+ 行代碼 |
+| 文件更新與功能驗證 | TASK-003 | Done | 100% | README 已更新，server 啟動驗證通過 |
 
 <!-- id: blk-effort-estimate, type: list -->
 **工時估算**
   - **預估總工時**: 1 小時
+  - **實際總工時**: 0.9 小時
 
 <!-- id: sec-validation -->
 ### 6. 實作後驗證與總結 (Post-Implementation Validation)
 
 <!-- id: blk-lessons-learned, type: list -->
 **知識沉澱與教訓 (Lessons Learned)**
-  - **設計負債與技術債務**: [待實作後填寫]
-  - **低估與過度設計**: [待實作後填寫]
-  - **可復用模式/組件**: Git tag 封存模式可用於未來類似情境
+  - **設計負債與技術債務**:
+    - 無新增技術債務
+    - 建議：清理 pyproject.toml 中可能不再需要的 editor 相關依賴
+  - **低估與過度設計**:
+    - 最初未預期 path_resolver、models.py、errors.py 會被保留功能依賴
+    - 應在規劃階段先進行完整的依賴分析
+  - **可復用模式/組件**:
+    - Git tag 封存模式：適用於需要暫時移除但保留恢復能力的功能
+    - 依賴保留策略：保留被其他模組依賴的基礎設施（path_resolver, models, errors）
+    - 完整性驗證：使用 `python -m module --help` 快速驗證 import 完整性
+  - **實作亮點**:
+    - 成功刪除 27 個檔案，9000+ 行代碼，顯著降低維護成本
+    - Tag v-with-editor 提供完整恢復路徑，風險可控
+    - Server 重寫後只保留 5 個 graphiti 工具，API 簡潔清晰
+    - README 封存說明完整，包含恢復指令範例
+  - **遇到的挑戰與解決方案**:
+    - **挑戰**: 刪除 path_resolver 後發現 add_document 依賴它
+    - **解決**: 保留 path_resolver.py（chunking 功能需要）
+    - **挑戰**: 刪除 models.py 和 errors.py 後出現 import 錯誤
+    - **解決**: 恢復這些基礎模組（被 path_resolver 和 graphiti_tools 依賴）
+  - **後續建議**:
+    - 定期檢查並清理未使用的依賴套件
+    - 考慮將 path_resolver 移至 shared/ 或 chunking/ 中，更清楚表達其用途
+    - 如未來需要恢復 editor，優先考慮使用原生 Read/Edit/Write 工具而非自建 MCP
