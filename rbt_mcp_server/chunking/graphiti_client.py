@@ -438,7 +438,16 @@ class GraphitiClient:
         try:
             logger.warning("Clearing all graph data - this operation is irreversible!")
 
+            # Import clear_data function
+            from graphiti_core.utils.maintenance.graph_data_operations import clear_data
+
+            # Clear all data first
+            await clear_data(self.graphiti.driver)
+            logger.info("Graph data cleared")
+
+            # Rebuild indices and constraints for future data
             await self.graphiti.build_indices_and_constraints()
+            logger.info("Indices and constraints rebuilt")
 
             logger.info("Graph cleared and indices rebuilt successfully")
             return True
