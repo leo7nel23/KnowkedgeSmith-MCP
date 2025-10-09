@@ -139,8 +139,8 @@ def example():
 
         # Verify success message
         assert result is not None
-        assert "success" in result.lower()
-        assert "blk-feature-list" in result
+        assert result == "done"
+        # assert "blk-feature-list" in result  # No longer checking specific strings in "done"
 
         # Verify the document was updated with .new.md
         new_file = Path(setup_test_document["req_file"]).parent / "REQ-test-feature.new.md"
@@ -181,7 +181,7 @@ def example():
         )
 
         # Verify success
-        assert "success" in result.lower()
+        assert result == "done"
 
         # Verify content
         new_file = Path(setup_test_document["req_file"]).parent / "REQ-test-feature.new.md"
@@ -286,7 +286,7 @@ def example():
             block_id="blk-tasks-list",
             item="Task 3: Testing phase"
         )
-        assert "success" in result1.lower()
+        assert result1 == "done"
 
         # Append second item
         result2 = append_list_item(
@@ -296,7 +296,7 @@ def example():
             block_id="blk-tasks-list",
             item="Task 4: Documentation"
         )
-        assert "success" in result2.lower()
+        assert result2 == "done"
 
         # Verify both items are present in order
         new_file = Path(setup_test_document["req_file"]).parent / "REQ-test-feature.new.md"
@@ -365,7 +365,7 @@ type: Document
         )
 
         # Verify success
-        assert "success" in result.lower()
+        assert result == "done"
 
         # Verify content
         new_file = docs_dir / "checklist.new.md"

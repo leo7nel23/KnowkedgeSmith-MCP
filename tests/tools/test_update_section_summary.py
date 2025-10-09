@@ -140,8 +140,8 @@ This is a nested section.
         # Verify success message
         assert result is not None
         assert isinstance(result, str)
-        assert "success" in result.lower()
-        assert section_id in result
+        assert result == "done"
+        # assert section_id in result  # No longer checking specific strings in "done"
 
         # Verify .new.md file exists
         feature_dir = Path(setup_test_document["feature_dir"])

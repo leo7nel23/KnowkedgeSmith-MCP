@@ -105,11 +105,11 @@ This is an existing paragraph block for testing.
         assert result.startswith("blk-paragraph-")
 
         # Read section to verify block was added
-        section = server.read_section(
+        section = server.read_content(
             project_id=setup_test_document["project_id"],
             feature_id=setup_test_document["feature_id"],
             doc_type=setup_test_document["doc_type"],
-            section_id="sec-goal"
+            content_id="sec-goal"
         )
 
         # Find the new block
@@ -147,11 +147,11 @@ This is an existing paragraph block for testing.
         assert result.startswith("blk-code-")
 
         # Read section to verify block was added
-        section = server.read_section(
+        section = server.read_content(
             project_id=setup_test_document["project_id"],
             feature_id=setup_test_document["feature_id"],
             doc_type=setup_test_document["doc_type"],
-            section_id="sec-goal"
+            content_id="sec-goal"
         )
 
         # Find the new block
@@ -189,11 +189,11 @@ This is an existing paragraph block for testing.
         assert result.startswith("blk-list-")
 
         # Read section to verify block was added
-        section = server.read_section(
+        section = server.read_content(
             project_id=setup_test_document["project_id"],
             feature_id=setup_test_document["feature_id"],
             doc_type=setup_test_document["doc_type"],
-            section_id="sec-features"
+            content_id="sec-features"
         )
 
         # Find the new block
@@ -235,11 +235,11 @@ This is an existing paragraph block for testing.
         assert result.startswith("blk-table-")
 
         # Read section to verify block was added
-        section = server.read_section(
+        section = server.read_content(
             project_id=setup_test_document["project_id"],
             feature_id=setup_test_document["feature_id"],
             doc_type=setup_test_document["doc_type"],
-            section_id="sec-features"
+            content_id="sec-features"
         )
 
         # Find the new block

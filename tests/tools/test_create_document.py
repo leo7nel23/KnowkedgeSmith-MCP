@@ -68,23 +68,22 @@ class TestCreateDocumentTool:
         temp_root, create_document = mock_root_dir
 
         # Call create_document for RBT document
-        result_path = create_document(
+        result = create_document(
             project_id="test-project",
             feature_id="test-feature",
-            doc_type="REQ",
-            title="Test Requirement Document",
-            metadata={
-                "id": "REQ-test-feature",
-                "type": "Requirement",
-                "group_id": "test-project",
-                "feature": "test-feature"
+            doc_type="Requirement",
+            replacements={
+                "功能標題": "Test Requirement Document"
             }
         )
 
-        # Verify return value is file path
-        assert result_path is not None
-        assert isinstance(result_path, str)
-        assert result_path.endswith(".new.md")
+        # Verify return value is success message
+        assert result is not None
+        assert isinstance(result, str)
+        assert result == "done"
+
+        # Construct expected file path
+        result_path = os.path.join(temp_root, "test-project", "features", "test-feature", "REQ-test-feature.new.md")
 
         # Verify file exists
         assert os.path.exists(result_path), f"File not created at {result_path}"
@@ -105,8 +104,7 @@ class TestCreateDocumentTool:
 
         # Verify root section
         assert "<!-- id: sec-root -->" in content
-        assert "# Test Requirement Document" in content or \
-               "# Requirement: Test Requirement Document" in content
+        assert "Test Requirement Document" in content
 
         # Verify it's a valid RBT document by converting it
         from rbt_mcp_server.document_service import DocumentService
@@ -146,20 +144,24 @@ class TestCreateDocumentTool:
         temp_root, create_document = mock_root_dir
 
         # Call create_document for general document
-        result_path = create_document(
+        result = create_document(
             project_id="test-project",
             file_path="guides/getting-started.md",
-            title="Getting Started Guide",
-            metadata={
+            doc_type="Document",
+            replacements={
                 "id": "DOC-getting-started",
-                "type": "Document",
+                "title": "Getting Started Guide",
                 "author": "Test Author"
             }
         )
 
-        # Verify return value
-        assert result_path is not None
-        assert isinstance(result_path, str)
+        # Verify return value is success message
+        assert result is not None
+        assert isinstance(result, str)
+        assert result == "done"
+
+        # Construct expected file path
+        result_path = os.path.join(temp_root, "test-project", "docs", "guides", "getting-started.new.md")
         assert result_path.endswith(".new.md")
         assert "docs" in result_path
         assert "guides" in result_path
@@ -195,33 +197,16 @@ class TestCreateDocumentTool:
         # Unpack fixture
         _, create_document = mock_root_dir
 
-        # Missing 'id' field
-        with pytest.raises(ToolError) as exc_info:
-            create_document(
-                project_id="test-project",
-                feature_id="test-feature",
-                doc_type="REQ",
-                title="Test Document",
-                metadata={
-                    "type": "Requirement",
-                    # Missing 'id'
-                }
-            )
-        assert "id" in str(exc_info.value).lower()
-
-        # Missing 'type' field
-        with pytest.raises(ToolError) as exc_info:
-            create_document(
-                project_id="test-project",
-                feature_id="test-feature",
-                doc_type="REQ",
-                title="Test Document",
-                metadata={
-                    "id": "REQ-test",
-                    # Missing 'type'
-                }
-            )
-        assert "type" in str(exc_info.value).lower()
+        # Missing required placeholder (需求標題 for Requirement documents)
+        # This should succeed as the template will have unreplaced placeholders
+        result = create_document(
+            project_id="test-project",
+            feature_id="test-feature",
+            doc_type="Requirement",
+            replacements={}  # Empty replacements, template placeholders remain
+        )
+        # Should create successfully but with unreplaced placeholders
+        assert result is not None
 
     # ========== Test Case 4: File already exists error ==========
     def test_create_document_file_exists(self, mock_root_dir):
@@ -243,13 +228,9 @@ class TestCreateDocumentTool:
         create_document(
             project_id="test-project",
             feature_id="test-feature",
-            doc_type="REQ",
-            title="Test Document",
-            metadata={
-                "id": "REQ-test",
-                "type": "Requirement",
-                "group_id": "test-project",
-                "feature": "test-feature"
+            doc_type="Requirement",
+            replacements={
+                "功能標題": "Test Document"
             }
         )
 
@@ -258,13 +239,9 @@ class TestCreateDocumentTool:
             create_document(
                 project_id="test-project",
                 feature_id="test-feature",
-                doc_type="REQ",
-                title="Test Document",
-                metadata={
-                    "id": "REQ-test",
-                    "type": "Requirement",
-                    "group_id": "test-project",
-                    "feature": "test-feature"
+                doc_type="Requirement",
+                replacements={
+                    "功能標題": "Test Document"
                 }
             )
 
@@ -292,21 +269,20 @@ class TestCreateDocumentTool:
         assert not project_dir.exists()
 
         # Create document
-        result_path = create_document(
+        result = create_document(
             project_id="new-project",
             feature_id="new-feature",
-            doc_type="BP",
-            title="New Blueprint",
-            metadata={
-                "id": "BP-new-feature",
-                "type": "Blueprint",
-                "group_id": "new-project",
-                "feature": "new-feature"
+            doc_type="Blueprint",
+            replacements={
+                "藍圖標題": "New Blueprint"
             }
         )
 
         # Verify directory was created
         assert project_dir.exists()
+
+        # Construct expected file path and verify it exists
+        result_path = os.path.join(temp_root, "new-project", "features", "new-feature", "BP-new-feature.new.md")
         assert os.path.exists(result_path)
 
     # ========== Test Case 6: Invalid path characters ==========
@@ -330,9 +306,8 @@ class TestCreateDocumentTool:
             create_document(
                 project_id="../invalid",
                 feature_id="test",
-                doc_type="REQ",
-                title="Test",
-                metadata={"id": "REQ-test", "type": "Requirement"}
+                doc_type="Requirement",
+                replacements={"功能標題": "Test"}
             )
 
         # Error message should indicate path issue

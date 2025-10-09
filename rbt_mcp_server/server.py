@@ -16,6 +16,7 @@ from mcp.server.fastmcp import FastMCP
 
 from .document_service import DocumentService
 from .errors import ToolError
+from . import graphiti_tools
 
 
 # Step 3: Read environment variable (RBT_ROOT_DIR)
@@ -125,19 +126,16 @@ def read_content(
     """
     Read section or block by ID.
 
-    **KEY FEATURE: Read ONLY what you need!**
-    - Read a single block (blk-*) → saves tokens, don't read the whole section
-    - Read a section (sec-*) → gets section + all its blocks
+    **⚡ SAVE 90% TOKENS: Read block directly!**
+    After get_outline, you see all block IDs - read specific blocks instead of entire sections:
+    - read_content(content_id="blk-goal") → ~50 tokens (just this block)
+    - read_content(content_id="sec-goal") → ~500 tokens (entire section + all blocks)
 
-    **TIP: Use get_outline() first to find available IDs**
-
-    Automatically determines content type based on ID prefix:
-    - sec-* → reads section with blocks and nested sections
-    - blk-* → reads single block data
+    **TIP: Use get_outline() first to find block IDs**
 
     Args:
         project_id: Project identifier
-        content_id: Content ID (section or block ID starting with 'sec-' or 'blk-')
+        content_id: Content ID (section: sec-* or block: blk-*)
         feature_id: Feature identifier (for RBT documents)
         doc_type: Document type - REQ/BP/TASK (for RBT documents)
         file_path: File path relative to docs/ (for general documents)
@@ -146,20 +144,13 @@ def read_content(
         Content data (section or block)
 
     Example:
-        # Read section
+        # Read just one block (recommended)
         read_content(
             project_id="knowledge-smith",
             feature_id="rbt-mcp-tool",
-            doc_type="BP",
-            content_id="sec-components"
-        )
-
-        # Read block
-        read_content(
-            project_id="knowledge-smith",
-            feature_id="rbt-mcp-tool",
-            doc_type="BP",
-            content_id="blk-component-table"
+            doc_type="TASK",
+            file_path="007",
+            content_id="blk-goal"  # ← Specific block, saves tokens!
         )
 
     @REQ: REQ-rbt-mcp-tool
@@ -232,7 +223,7 @@ def update_section_summary(
 
         # Update summary
         document_service.update_section_summary(path_info, section_id, new_summary)
-        return f"Successfully updated summary for section '{section_id}'"
+        return "done"
 
     except Exception as e:
         if isinstance(e, ToolError):
@@ -410,11 +401,7 @@ def update_block(
     """
     Update existing block content based on block type.
 
-    Supports updating different block types:
-    - paragraph: content
-    - code: content, language (optional)
-    - list: title (optional), items
-    - table: header, rows
+    Supports: paragraph (content), code (content, language), list (title, items), table (header, rows)
 
     Args:
         project_id: Project identifier
@@ -433,41 +420,14 @@ def update_block(
         Success message dictionary
 
     Example:
-        # Update paragraph block
-        update_block(
-            project_id="knowledge-smith",
-            file_path="docs/guide.md",
-            block_id="blk-paragraph-1",
-            content="Updated paragraph content."
-        )
-
         # Update list block
         update_block(
             project_id="knowledge-smith",
             feature_id="rbt-mcp-tool",
-            doc_type="REQ",
-            block_id="blk-requirements",
-            title="**Updated Requirements**",
-            items=["Req 1", "Req 2", "Req 3"]
-        )
-
-        # Update code block
-        update_block(
-            project_id="knowledge-smith",
-            file_path="docs/examples.md",
-            block_id="blk-code-sample",
-            content="def hello():\\n    print('Hello')",
-            language="python"
-        )
-
-        # Update table block
-        update_block(
-            project_id="knowledge-smith",
-            feature_id="test",
-            doc_type="BP",
-            block_id="blk-table-data",
-            header=["Name", "Value"],
-            rows=[["Item1", "100"], ["Item2", "200"]]
+            doc_type="TASK",
+            file_path="007",
+            block_id="blk-goal",
+            items=["Goal 1", "Goal 2", "Goal 3"]
         )
 
     @REQ: REQ-rbt-mcp-tool
@@ -496,7 +456,7 @@ def update_block(
         )
 
         return {
-            "message": f"Successfully updated block '{block_id}'"
+            "message": "done"
         }
 
     except Exception as e:
@@ -548,7 +508,7 @@ def delete_block(
 
         # Delete block
         document_service.delete_block(path_info, block_id)
-        return f"Successfully deleted block '{block_id}'"
+        return "done"
 
     except Exception as e:
         if isinstance(e, ToolError):
@@ -603,7 +563,7 @@ def append_list_item(
 
         # Append item to list
         document_service.append_list_item(path_info, block_id, item)
-        return f"Successfully appended item to list block '{block_id}'"
+        return "done"
 
     except Exception as e:
         if isinstance(e, ToolError):
@@ -661,7 +621,7 @@ def update_table_row(
 
         # Update table row
         document_service.update_table_row(path_info, block_id, row_index, row_data)
-        return f"Successfully updated row {row_index} in table block '{block_id}'"
+        return "done"
 
     except Exception as e:
         if isinstance(e, ToolError):
@@ -716,7 +676,7 @@ def append_table_row(
 
         # Append table row
         document_service.append_table_row(path_info, block_id, row_data)
-        return f"Successfully appended row to table block '{block_id}'"
+        return "done"
 
     except Exception as e:
         if isinstance(e, ToolError):
@@ -805,6 +765,14 @@ def create_document(
             if not feature_id:
                 raise ToolError("MISSING_PARAMETER", "feature_id is required for RBT documents")
 
+            # Map doc_type to file prefix
+            doc_type_map = {
+                "Task": "TASK",
+                "Blueprint": "BP",
+                "Requirement": "REQ"
+            }
+            doc_prefix = doc_type_map.get(doc_type, doc_type.upper())
+
             if doc_type == "Task":
                 # For Task, we need task-name from replacements
                 task_name = replacements.get("task-name", "unknown")
@@ -812,7 +780,7 @@ def create_document(
                 filename = f"TASK-{task_name}.md"
             else:
                 base_path = Path(document_service.root_dir) / project_id / "features" / feature_id
-                filename = f"{doc_type.upper()}-{feature_id}.md"
+                filename = f"{doc_prefix}-{feature_id}.md"
 
             full_path = str(base_path / filename)
         else:
@@ -834,8 +802,8 @@ def create_document(
         )
 
         # Create document from template
-        created_path = document_service.create_document(path_info, doc_type, replacements)
-        return f"Document created successfully from template at: {created_path}"
+        document_service.create_document(path_info, doc_type, replacements)
+        return "done"
 
     except Exception as e:
         if isinstance(e, ToolError):
@@ -857,7 +825,6 @@ def update_info(
     Update info section fields (status, update_date, dependencies).
 
     Supports partial updates - only provided fields are updated, others remain unchanged.
-    At least one field must be provided for update.
 
     Args:
         project_id: Project identifier
@@ -872,23 +839,13 @@ def update_info(
         Success message
 
     Example:
-        # Update status only
         update_info(
             project_id="knowledge-smith",
             feature_id="rbt-mcp-tool",
             doc_type="TASK",
-            file_path="017",
-            status="Done"
-        )
-
-        # Update multiple fields
-        update_info(
-            project_id="knowledge-smith",
-            feature_id="rbt-mcp-tool",
-            doc_type="BP",
-            status="In Progress",
-            update_date="2025-10-08",
-            dependencies=["TASK-001", "TASK-002"]
+            file_path="007",
+            status="Done",
+            update_date="2025-10-09"
         )
 
     @REQ: REQ-rbt-mcp-tool
@@ -938,25 +895,173 @@ def clear_cache(
         Success message
 
     Example:
-        # Clear specific file
-        clear_cache(file_path="/path/to/document.md")
-
-        # Clear all cache
-        clear_cache()
+        clear_cache()  # Clear all cache
 
     @REQ: REQ-rbt-mcp-tool
     @BP: BP-rbt-mcp-tool
     @TASK: TASK-015-ClearCacheTool-Server-Setup
     """
-    
+
     try:
         document_service.clear_cache(file_path)
-        if file_path:
-            return f"Successfully cleared cache for {file_path}"
-        else:
-            return "Successfully cleared all document cache"
+        return "done"
     except Exception as e:
         raise ToolError("CLEAR_CACHE_ERROR", f"Failed to clear cache: {str(e)}")
+
+
+# ========== Graphiti Memory Tools ==========
+
+@mcp.tool()
+async def search_memory_nodes(
+    query: str,
+    group_ids: Optional[List[str]] = None,
+    max_nodes: int = 10,
+    center_node_uuid: Optional[str] = None,
+    entity: str = "",
+) -> List[Dict[str, Any]]:
+    """
+    Search the graph memory for relevant node summaries.
+
+    These contain a summary of all of a node's relationships with other nodes.
+
+    Note: entity is a single entity type to filter results (permitted: "Preference", "Procedure").
+
+    Args:
+        query: The search query
+        group_ids: Optional list of group IDs to filter results
+        max_nodes: Maximum number of nodes to return (default: 10)
+        center_node_uuid: Optional UUID of a node to center the search around
+        entity: Optional single entity type to filter results (permitted: "Preference", "Procedure")
+
+    Returns:
+        List of node dictionaries containing search results
+
+    Example:
+        search_memory_nodes(
+            query="project architecture decisions",
+            group_ids=["knowledge-smith"],
+            max_nodes=5
+        )
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+    """
+    return await graphiti_tools.search_nodes_impl(
+        query=query,
+        group_ids=group_ids,
+        max_nodes=max_nodes,
+        center_node_uuid=center_node_uuid,
+        entity=entity,
+    )
+
+
+@mcp.tool()
+async def search_memory_facts(
+    query: str,
+    group_ids: Optional[List[str]] = None,
+    max_facts: int = 10,
+    center_node_uuid: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Search the graph memory for relevant facts.
+
+    Args:
+        query: The search query
+        group_ids: Optional list of group IDs to filter results
+        max_facts: Maximum number of facts to return (default: 10)
+        center_node_uuid: Optional UUID of a node to center the search around
+
+    Returns:
+        List of fact dictionaries containing search results
+
+    Example:
+        search_memory_facts(
+            query="implementation dependencies",
+            group_ids=["knowledge-smith"],
+            max_facts=10
+        )
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+    """
+    return await graphiti_tools.search_facts_impl(
+        query=query,
+        group_ids=group_ids,
+        max_facts=max_facts,
+        center_node_uuid=center_node_uuid,
+    )
+
+
+@mcp.tool()
+async def get_episodes(
+    group_id: Optional[str] = None,
+    last_n: int = 10,
+) -> List[Dict[str, Any]]:
+    """
+    Get the most recent memory episodes for a specific group.
+
+    Args:
+        group_id: ID of the group to retrieve episodes from. If not provided, uses the default group_id.
+        last_n: Number of most recent episodes to retrieve (default: 10)
+
+    Returns:
+        List of episode dictionaries
+
+    Example:
+        get_episodes(group_id="knowledge-smith", last_n=5)
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+    """
+    return await graphiti_tools.get_episodes_impl(
+        group_id=group_id,
+        last_n=last_n,
+    )
+
+
+@mcp.tool()
+async def delete_episode(uuid: str) -> Dict[str, str]:
+    """
+    Delete an episode from the graph memory.
+
+    Args:
+        uuid: UUID of the episode to delete
+
+    Returns:
+        Success message dictionary
+
+    Example:
+        delete_episode(uuid="episode-uuid-123")
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+    """
+    return await graphiti_tools.delete_episode_impl(uuid=uuid)
+
+
+@mcp.tool()
+async def delete_entity_edge(uuid: str) -> Dict[str, str]:
+    """
+    Delete an entity edge from the graph memory.
+
+    Args:
+        uuid: UUID of the entity edge to delete
+
+    Returns:
+        Success message dictionary
+
+    Example:
+        delete_entity_edge(uuid="edge-uuid-123")
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-007-MCPTools
+    """
+    return await graphiti_tools.delete_entity_edge_impl(uuid=uuid)
 
 
 # ========== Main Entry Point ==========

@@ -128,10 +128,12 @@ class PathResolver:
         Resolve TASK document within specified feature with partial matching support.
 
         Requirements:
-        - feature_id: Required, specifies the feature folder
+        - feature_id: Can be either:
+            1. Full feature name (e.g., "rbt-mcp-tool") → searches in that specific feature
+            2. Task number only (e.g., "001" or "TASK-001") → searches across all features (fuzzy match)
         - file_path: Optional, specifies TASK identifier with partial matching support
                     Examples: "014" → TASK-014-*.md, "014-CreateDocumentTool" → TASK-014-CreateDocumentTool.md
-                    If not provided, returns error
+                    If not provided, uses feature_id as task number
 
         Path format: {root}/{project_id}/features/{feature_id}/tasks/TASK-{file_path}.md
 
@@ -141,6 +143,16 @@ class PathResolver:
         if not feature_id:
             raise ValueError("feature_id is required for TASK doc_type")
 
+        # Check if feature_id looks like a task number (fuzzy match mode)
+        # Task number pattern: pure digits, or TASK-digits
+        task_number_pattern = feature_id.replace("TASK-", "")
+        is_task_number = task_number_pattern.isdigit()
+
+        if is_task_number:
+            # Fuzzy match mode: search across all features
+            return self._resolve_task_fuzzy(project_id, task_number_pattern)
+
+        # Normal mode: feature_id is a feature folder name
         # Check if feature folder exists
         feature_path = Path(self.root_dir) / project_id / "features" / feature_id
         if not os.path.exists(feature_path):
@@ -197,6 +209,73 @@ class PathResolver:
         # Single match found
         resolved_path = all_matches[0]
         is_new_file = resolved_path.endswith(".new.md")
+
+        return PathInfo(
+            project_id=project_id,
+            feature_id=feature_id,
+            doc_type="TASK",
+            file_path=str(resolved_path),
+            is_rbt=True,
+            is_new_file=is_new_file
+        )
+
+    def _resolve_task_fuzzy(self, project_id: str, task_number: str) -> PathInfo:
+        """
+        Fuzzy search for TASK document across all features.
+
+        Args:
+            project_id: Project identifier
+            task_number: Task number (e.g., "001")
+
+        Returns:
+            PathInfo for the found task
+
+        Raises:
+            FileNotFoundError: If no matching task found
+            ValueError: If multiple matching tasks found (ambiguous)
+
+        @TASK: TASK-001-PathResolver
+        """
+        features_base = Path(self.root_dir) / project_id / "features"
+
+        if not os.path.exists(features_base):
+            raise FileNotFoundError(f"Features directory not found: {features_base}")
+
+        # Search pattern: features/*/tasks/TASK-{task_number}-*.md
+        search_pattern = str(features_base / "*" / "tasks" / f"TASK-{task_number}-*.md")
+        matches = glob(search_pattern)
+
+        # Also search for .new.md versions
+        search_pattern_new = str(features_base / "*" / "tasks" / f"TASK-{task_number}-*.new.md")
+        matches_new = glob(search_pattern_new)
+
+        # Combine and deduplicate (prefer .new.md)
+        all_matches = set()
+        for match in matches_new:
+            all_matches.add(match)
+        for match in matches:
+            # Only add .md if no .new.md version exists
+            new_version = match.replace(".md", ".new.md")
+            if new_version not in all_matches:
+                all_matches.add(match)
+
+        all_matches = list(all_matches)
+
+        if len(all_matches) == 0:
+            raise FileNotFoundError(f"TASK document not found matching TASK-{task_number}-*.md in any feature")
+
+        if len(all_matches) > 1:
+            raise ValueError(f"Ambiguous TASK ID: found {len(all_matches)} matches: {[Path(m).name for m in all_matches]}")
+
+        # Single match found
+        resolved_path = all_matches[0]
+        is_new_file = resolved_path.endswith(".new.md")
+
+        # Extract feature_id from path
+        # Path format: .../features/{feature_id}/tasks/TASK-{task_number}-*.md
+        path_parts = Path(resolved_path).parts
+        features_idx = path_parts.index("features")
+        feature_id = path_parts[features_idx + 1]
 
         return PathInfo(
             project_id=project_id,

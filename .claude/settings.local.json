@@ -1,18 +1,12 @@
 {
   "permissions": {
     "allow": [
-      "Bash(RBT_ROOT_DIR=/Users/devinlai/Develope/KnowledgeSmith uv run pytest tests/test_server.py -v --tb=short)",
-      "Bash(uv run:*)",
-      "Bash(git checkout:*)",
-      "Bash(RBT_ROOT_DIR=/tmp/test uv run pytest tests/tools/test_create_document.py -v)",
-      "Bash(mkdir:*)",
+      "Bash",
       "mcp__document-library__get_template",
       "mcp__rbt-document-editor__create_document",
       "mcp__rbt-document-editor__get_outline",
-      "mcp__rbt-document-editor__read_section",
       "mcp__rbt-document-editor__update_block",
       "mcp__rbt-document-editor__update_table_row",
-      "Bash(RBT_ROOT_DIR=/tmp/test uv run pytest tests/tools/test_append_table_row.py -v --tb=short)",
       "mcp__rbt-document-editor__update_info",
       "mcp__rbt-document-editor__append_table_row",
       "mcp__rbt-document-editor__read_content",
@@ -24,7 +18,12 @@
       "mcp__rbt-document-editor__create_block",
       "mcp__rbt-document-editor__delete_block",
       "mcp__rbt-document-editor__update_section_summary",
-      "mcp__graphiti-memory__add_memory"
+      "mcp__graphiti-memory__add_memory",
+      "mcp__graphiti-memory__search_memory_facts",
+      "WebFetch(domain:github.com)",
+      "WebSearch",
+      "mcp__graphiti-memory__get_episodes",
+      "WebFetch(domain:raw.githubusercontent.com)"
     ],
     "deny": [],
     "ask": []

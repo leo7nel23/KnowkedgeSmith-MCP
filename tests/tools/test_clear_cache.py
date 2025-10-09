@@ -159,8 +159,8 @@ This is test document 2.
 
         # Verify success message
         assert isinstance(result, str)
-        assert "success" in result.lower()
-        assert "all" in result.lower()
+        assert result == "done"
+        # assert "all" in result.lower()  # No longer checking specific strings in "done"
 
         # Verify cache is empty
         assert test_service.cache.get(setup_test_documents["doc1_path"]) is None
@@ -214,8 +214,8 @@ This is test document 2.
 
         # Verify success message with file path
         assert isinstance(result, str)
-        assert "success" in result.lower()
-        assert setup_test_documents["doc1_path"] in result
+        assert result == "done"
+        # assert setup_test_documents["doc1_path"] in result  # No longer checking specific strings in "done"
 
         # Verify doc1 cache is cleared
         assert test_service.cache.get(setup_test_documents["doc1_path"]) is None
@@ -246,7 +246,7 @@ This is test document 2.
 
         # Verify success message
         assert isinstance(result, str)
-        assert "success" in result.lower()
+        assert result == "done"
 
     # ========== Test Case 4: Clear empty cache ==========
     def test_clear_empty_cache(self, setup_test_documents, mock_root_dir):
@@ -272,8 +272,8 @@ This is test document 2.
 
         # Verify success message
         assert isinstance(result, str)
-        assert "success" in result.lower()
-        assert "all" in result.lower()
+        assert result == "done"
+        # assert "all" in result.lower()  # No longer checking specific strings in "done"
 
     # ========== Test Case 5: Verify cache is actually cleared ==========
     def test_cache_actually_cleared(self, setup_test_documents, mock_root_dir):

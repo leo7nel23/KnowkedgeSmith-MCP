@@ -136,10 +136,7 @@ def hello():
         # Verify success message
         assert result is not None
         assert isinstance(result, dict)
-        assert "message" in result
-        assert "successfully" in result["message"].lower()
-        assert "blk-paragraph" in result["message"]
-
+        assert result == {"message": "done"}
         # Verify file was saved as .new.md
         new_file = Path(setup_test_document["req_file"]).parent / "REQ-test-feature.new.md"
         assert new_file.exists()
@@ -176,8 +173,7 @@ def hello():
 
         # Verify success
         assert result is not None
-        assert "message" in result
-        assert "successfully" in result["message"].lower()
+        assert result == {"message": "done"}
 
         # Verify content
         new_file = Path(setup_test_document["req_file"]).parent / "REQ-test-feature.new.md"
@@ -217,7 +213,7 @@ def hello():
 
         # Verify success
         assert result is not None
-        assert "message" in result
+        assert result == {"message": "done"}
 
         # Verify code content
         new_file = Path(setup_test_document["req_file"]).parent / "REQ-test-feature.new.md"
@@ -255,7 +251,7 @@ def hello():
 
         # Verify success
         assert result is not None
-        assert "message" in result
+        assert result == {"message": "done"}
 
         # Verify table content
         new_file = Path(setup_test_document["req_file"]).parent / "REQ-test-feature.new.md"
@@ -321,7 +317,7 @@ def hello():
 
         # Should succeed with content parameter
         assert result is not None
-        assert "message" in result
+        assert result == {"message": "done"}
 
     # ========== Test Case 7: Update with file_path (non-RBT) ==========
     def test_update_block_with_file_path(self, temp_root, mock_root_dir):
@@ -370,7 +366,7 @@ Original text content.
 
         # Verify success
         assert result is not None
-        assert "message" in result
+        assert result == {"message": "done"}
 
         # Verify file was updated
         new_file = docs_dir / "general.new.md"

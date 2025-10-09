@@ -50,7 +50,7 @@ def test_tool_registration():
         # Expected tool names
         expected_tools = {
             "get_outline",
-            "read_section",
+            "read_content",
             "update_section_summary",
             "create_section",
             "create_block",
@@ -133,7 +133,7 @@ def test_tool_placeholder_functions():
         # Verify all tool functions exist and are callable
         tool_functions = [
             "get_outline",
-            "read_section",
+            "read_content",
             "update_section_summary",
             "create_section",
             "create_block",
