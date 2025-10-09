@@ -78,6 +78,29 @@ class RBTChunker:
         # Start collecting chunks
         chunks: List[ChunkMetadata] = []
 
+        # Create a chunk for info section if it exists and has content
+        if document_info:
+            info_chunk_id = f"{project_id}+{feature_id}+sec-info"
+            info_content = self._generate_info_content(document_info)
+
+            info_chunk_metadata = {
+                "chunk_id": info_chunk_id,
+                "parent_document_id": parent_document_id,
+                "project_id": project_id,
+                "feature_id": feature_id,
+                "doc_type": doc_type,
+                "section_id": "sec-info",
+                "section_title": "Info Section",
+                "section_summary": None,
+                "info": document_info  # Only info chunk has info field
+            }
+
+            info_chunk = ChunkMetadata(
+                metadata=info_chunk_metadata,
+                content=info_content
+            )
+            chunks.append(info_chunk)
+
         # Process all sections recursively
         sections = doc_json.get("sections", [])
         for section in sections:
@@ -87,8 +110,6 @@ class RBTChunker:
                 feature_id=feature_id,
                 doc_type=doc_type,
                 parent_document_id=parent_document_id,
-                document_metadata=document_metadata,
-                document_info=document_info,
                 chunks=chunks
             )
 
@@ -101,8 +122,6 @@ class RBTChunker:
         feature_id: str,
         doc_type: str,
         parent_document_id: str,
-        document_metadata: Dict[str, Any],
-        document_info: Dict[str, Any],
         chunks: List[ChunkMetadata],
         depth: int = 0
     ) -> None:
@@ -119,8 +138,6 @@ class RBTChunker:
             feature_id: Feature identifier
             doc_type: Document type
             parent_document_id: Parent document identifier
-            document_metadata: Document YAML header metadata
-            document_info: Document info section
             chunks: List to append chunks to
             depth: Current nesting depth
         """
@@ -143,9 +160,7 @@ class RBTChunker:
             "doc_type": doc_type,
             "section_id": section_id,
             "section_title": section_title,
-            "section_summary": section_summary,  # Will be None if not present
-            "document_metadata": document_metadata,
-            "document_info": document_info
+            "section_summary": section_summary  # Will be None if not present
         }
 
         # Create chunk with new structure
@@ -165,8 +180,6 @@ class RBTChunker:
                 feature_id=feature_id,
                 doc_type=doc_type,
                 parent_document_id=parent_document_id,
-                document_metadata=document_metadata,
-                document_info=document_info,
                 chunks=chunks,
                 depth=depth + 1
             )
@@ -208,6 +221,28 @@ class RBTChunker:
                 lines.append("")
 
         return "\n".join(lines).strip()
+
+    def _generate_info_content(self, info: Dict[str, Any]) -> str:
+        """
+        Generate markdown content for info section.
+
+        @REQ: REQ-graphiti-chunk-mcp
+        @BP: BP-graphiti-chunk-mcp
+        @TASK: TASK-002-RBTChunker
+
+        Args:
+            info: Info section data from JSON
+
+        Returns:
+            Markdown content string for the info section
+        """
+        lines = ["<!-- info-section -->"]
+
+        # Add each field from info
+        for key, value in info.items():
+            lines.append(f"> {key}: {value}")
+
+        return "\n".join(lines)
 
     def _generate_block_content(self, block: Dict[str, Any]) -> str:
         """

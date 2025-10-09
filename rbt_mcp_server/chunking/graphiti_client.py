@@ -15,7 +15,9 @@ from graphiti_core import Graphiti
 from graphiti_core.nodes import EpisodeType, EpisodicNode
 from graphiti_core.edges import EntityEdge
 from graphiti_core.llm_client import LLMClient, OpenAIClient
+from graphiti_core.llm_client.config import LLMConfig
 from graphiti_core.embedder import EmbedderClient, OpenAIEmbedder
+from graphiti_core.embedder.openai import OpenAIEmbedderConfig
 import logging
 
 logger = logging.getLogger(__name__)
@@ -77,11 +79,13 @@ class GraphitiClient:
         self.openai_api_key = openai_api_key
 
         try:
-            # Initialize LLM client
-            llm_client = OpenAIClient(api_key=openai_api_key)
+            # Initialize LLM client with config
+            llm_config = LLMConfig(api_key=openai_api_key)
+            llm_client = OpenAIClient(config=llm_config)
 
-            # Initialize embedder
-            embedder = OpenAIEmbedder(api_key=openai_api_key)
+            # Initialize embedder with config
+            embedder_config = OpenAIEmbedderConfig(api_key=openai_api_key)
+            embedder = OpenAIEmbedder(config=embedder_config)
 
             # Initialize Graphiti instance
             self.graphiti = Graphiti(
@@ -150,9 +154,9 @@ class GraphitiClient:
             logger.info(f"Episode added successfully: {name}")
 
             return {
-                "uuid": result.episode_uuid,
-                "entities_created": len(result.created_entities) if result.created_entities else 0,
-                "edges_created": len(result.created_edges) if result.created_edges else 0,
+                "uuid": result.episode.uuid,
+                "entities_created": len(result.nodes) if result.nodes else 0,
+                "edges_created": len(result.edges) if result.edges else 0,
             }
 
         except Exception as e:

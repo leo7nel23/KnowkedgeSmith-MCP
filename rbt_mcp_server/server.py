@@ -8,10 +8,12 @@ Provides MCP tool functions for graph-based memory operations.
 Editor tools have been archived (see tag v-with-editor for restoration).
 """
 
+import os
 from typing import Optional, Dict, Any, List
 from mcp.server.fastmcp import FastMCP
 
 from . import graphiti_tools
+from .chunking import add_document as add_document_impl
 
 
 # Initialize MCP server
@@ -171,6 +173,109 @@ async def delete_entity_edge(uuid: str) -> Dict[str, str]:
     @TASK: TASK-007-MCPTools
     """
     return await graphiti_tools.delete_entity_edge_impl(uuid=uuid)
+
+
+@mcp.tool()
+async def add_document(
+    new_file_path: str,
+    project_id: str,
+    feature_id: Optional[str] = None,
+    rbt_type: Optional[str] = None,
+    file_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Compare new file with ROOT original file and sync differences to Graphiti.
+
+    This tool compares a modified document with its original version in the ROOT
+    directory, chunks both versions, identifies changes, and syncs the differences
+    to the Graphiti knowledge graph.
+
+    Args:
+        new_file_path: Absolute path to the new/modified file
+        project_id: Project identifier (e.g., "knowledge-smith")
+        feature_id: Feature identifier (required for RBT documents)
+        rbt_type: RBT document type ("REQ"/"BP"/"TASK"). Leave as None for general documents.
+        file_path:
+            - For RBT TASK: task identifier (e.g., "006")
+            - For general files: relative path (e.g., "todos/xxx.md" or "docs/todos/xxx.md")
+              Note: "docs/" prefix is optional and will be handled automatically.
+
+    Returns:
+        Sync statistics:
+        {
+            "status": "success",
+            "added": 3,      # Number of chunks added
+            "updated": 2,    # Number of chunks updated
+            "deleted": 1,    # Number of chunks deleted
+            "unchanged": 5,  # Number of chunks unchanged
+            "total": 11      # Total chunks
+        }
+
+    Raises:
+        FileNotFoundError: If new file not found
+        ValueError: If invalid rbt_type or parameter combination
+
+    Examples:
+        # RBT TASK document
+        add_document(
+            new_file_path="/Users/me/workspace/TASK-006-AddDocument.md",
+            project_id="knowledge-smith",
+            feature_id="graphiti-chunk-mcp",
+            rbt_type="TASK",
+            file_path="006"
+        )
+
+        # RBT BP document
+        add_document(
+            new_file_path="/Users/me/workspace/BP-graphiti-chunk-mcp.md",
+            project_id="knowledge-smith",
+            feature_id="graphiti-chunk-mcp",
+            rbt_type="BP"
+        )
+
+        # General document (both work)
+        add_document(
+            new_file_path="/Users/me/workspace/TODO-001.md",
+            project_id="General",
+            file_path="todos/TODO-001.md"  # or "docs/todos/TODO-001.md"
+        )
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-006-AddDocument
+    """
+    # Read environment variable
+    root_dir = os.environ.get("RBT_ROOT_DIR")
+    if not root_dir:
+        raise ValueError("Environment variable RBT_ROOT_DIR is not set")
+
+    # Validate new file exists
+    if not os.path.exists(new_file_path):
+        raise FileNotFoundError(f"New file does not exist: {new_file_path}")
+
+    # Create GraphitiClient
+    client = graphiti_tools.get_graphiti_client()
+
+    async with client:
+        result = await add_document_impl(
+            new_file_path=new_file_path,
+            project_id=project_id,
+            feature_id=feature_id,
+            doc_type=rbt_type,  # Internal implementation still uses doc_type
+            file_path=file_path,
+            root_dir=root_dir,
+            graphiti_client=client
+        )
+
+    # Return simplified statistics
+    return {
+        "status": "success",
+        "added": len(result.added),
+        "updated": len(result.updated),
+        "deleted": len(result.deleted),
+        "unchanged": result.unchanged,
+        "total": result.total_chunks
+    }
 
 
 # ========== Main Entry Point ==========

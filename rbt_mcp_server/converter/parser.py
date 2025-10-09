@@ -128,12 +128,27 @@ class MarkdownParser:
                     current_block_meta = meta
                     # The line after the comment is the start of the block content
                     # We don't consume it here, it will be consumed by the main loop
+            elif re.match(r'^##\s', line):
+                # Heading without id comment - auto-generate section
+                # Finalize previous block first
+                if current_block_meta and content_buffer:
+                    self._finalize_block(content_buffer, current_block_meta, current_section)
+                    content_buffer.clear()
+                    current_block_meta = None
+
+                # Auto-generate section id from heading text
+                heading_text = line.lstrip('#').strip()
+                auto_id = self._generate_section_id(heading_text)
+                auto_meta = {'id': auto_id}
+
+                current_section = self._create_section(auto_meta, line)
+                parsed_data.sections.append(current_section)
             elif current_section:
                 is_summary = re.match(r'^\[SUMMARY:(.*?)\]$', line)
                 if is_summary:
                     current_section.summary = is_summary.group(1).strip()
                 # Only append content if we are inside a section and it's not a heading
-                elif not re.match(r'^#+\s', line): 
+                elif not re.match(r'^#+\s', line):
                     content_buffer.append(line)
 
             i += 1 # Move to the next line
@@ -143,6 +158,36 @@ class MarkdownParser:
             self._finalize_block(content_buffer, current_block_meta, current_section)
 
         return parsed_data
+
+    def _generate_section_id(self, heading_text: str) -> str:
+        """
+        Generate a section ID from heading text (auto-generate for sections without id comment).
+
+        Examples:
+            "Section 1" -> "sec-section-1"
+            "1. 任務目標與前置" -> "sec-1-任務目標與前置"
+            "Implementation & Testing" -> "sec-implementation-testing"
+        """
+        # Convert to lowercase
+        slug = heading_text.lower()
+
+        # Replace spaces and underscores with hyphens
+        slug = re.sub(r'[\s_]+', '-', slug)
+
+        # Remove special characters except hyphens, alphanumerics, and unicode letters
+        slug = re.sub(r'[^\w\-]', '', slug, flags=re.UNICODE)
+
+        # Remove multiple consecutive hyphens
+        slug = re.sub(r'-+', '-', slug)
+
+        # Strip leading/trailing hyphens
+        slug = slug.strip('-')
+
+        # Add "sec-" prefix if not already present
+        if not slug.startswith('sec-'):
+            slug = f"sec-{slug}"
+
+        return slug
 
     def _create_section(self, meta: Dict[str, str], title_line: str) -> ParsedSection:
         level = title_line.find(' ')

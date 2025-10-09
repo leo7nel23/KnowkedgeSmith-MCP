@@ -7,7 +7,9 @@ Markdown chunker that splits documents by h3 headings.
 """
 
 import re
-from typing import List, Optional
+import yaml
+import datetime
+from typing import List, Optional, Dict, Any
 from .models import ChunkMetadata
 
 
@@ -71,29 +73,55 @@ class MarkdownChunker:
         """
         chunks: List[ChunkMetadata] = []
 
-        # Find all h3 headings and their positions
-        h3_matches = list(self.H3_PATTERN.finditer(document_content))
+        # Check for info-section and extract it first
+        content_after_info = document_content
+        info_data = self._extract_info_section(document_content)
 
-        if not h3_matches:
-            # No h3 headings found - return entire document as one chunk
-            chunk_id = self._generate_chunk_id(project_id, feature_id, "document")
+        if info_data:
+            # Create info chunk
+            info_chunk_id = self._generate_chunk_id(project_id, feature_id, "info")
             parent_document_id = self._generate_parent_id(project_id, feature_id, doc_type)
 
             chunks.append(ChunkMetadata(
                 metadata={
-                    "chunk_id": chunk_id,
+                    "chunk_id": info_chunk_id,
                     "parent_document_id": parent_document_id,
                     "project_id": project_id,
                     "feature_id": feature_id,
                     "doc_type": doc_type,
-                    "section_id": None,
-                    "section_title": None,
+                    "section_id": "info",
+                    "section_title": "Info Section",
                     "section_summary": None,
-                    "document_metadata": {"file_path": file_path},
-                    "document_info": {"has_h3": False}
+                    "info": info_data["info"]
                 },
-                content=document_content
+                content=info_data["content"]
             ))
+
+            # Remove info section from content for h3 processing
+            content_after_info = info_data["remaining_content"]
+
+        # Find all h3 headings and their positions
+        h3_matches = list(self.H3_PATTERN.finditer(content_after_info))
+
+        if not h3_matches:
+            # No h3 headings found - return entire document as one chunk (if not already returned info chunk)
+            if not chunks:  # Only if no info chunk was created
+                chunk_id = self._generate_chunk_id(project_id, feature_id, "document")
+                parent_document_id = self._generate_parent_id(project_id, feature_id, doc_type)
+
+                chunks.append(ChunkMetadata(
+                    metadata={
+                        "chunk_id": chunk_id,
+                        "parent_document_id": parent_document_id,
+                        "project_id": project_id,
+                        "feature_id": feature_id,
+                        "doc_type": doc_type,
+                        "section_id": None,
+                        "section_title": None,
+                        "section_summary": None
+                    },
+                    content=content_after_info
+                ))
             return chunks
 
         # Process each h3 section
@@ -103,10 +131,10 @@ class MarkdownChunker:
 
             # Determine content boundaries
             start_pos = match.start()
-            end_pos = h3_matches[i + 1].start() if i + 1 < len(h3_matches) else len(document_content)
+            end_pos = h3_matches[i + 1].start() if i + 1 < len(h3_matches) else len(content_after_info)
 
             # Extract section content
-            section_content = document_content[start_pos:end_pos].strip()
+            section_content = content_after_info[start_pos:end_pos].strip()
 
             # Generate IDs
             chunk_id = self._generate_chunk_id(project_id, feature_id, heading_slug)
@@ -121,17 +149,99 @@ class MarkdownChunker:
                     "doc_type": doc_type,
                     "section_id": heading_slug,
                     "section_title": heading_text,
-                    "section_summary": None,
-                    "document_metadata": {
-                        "file_path": file_path,
-                        "section_index": i
-                    },
-                    "document_info": {"has_h3": True}
+                    "section_summary": None
                 },
                 content=section_content
             ))
 
         return chunks
+
+    def _convert_dates_to_iso(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Recursively converts date/datetime objects in a dictionary to ISO 8601 strings.
+
+        @REQ: REQ-graphiti-chunk-mcp
+        @BP: BP-graphiti-chunk-mcp
+        @TASK: TASK-003-MarkdownChunker
+        """
+        if data is None:
+            return None
+        for key, value in data.items():
+            if isinstance(value, (datetime.date, datetime.datetime)):
+                data[key] = value.isoformat()
+            elif isinstance(value, dict):
+                data[key] = self._convert_dates_to_iso(value)
+        return data
+
+    def _extract_info_section(self, document_content: str) -> Optional[dict]:
+        """
+        Extract info-section from document if present.
+
+        @REQ: REQ-graphiti-chunk-mcp
+        @BP: BP-graphiti-chunk-mcp
+        @TASK: TASK-003-MarkdownChunker
+
+        Args:
+            document_content: Full document content
+
+        Returns:
+            Dictionary with 'info', 'content', and 'remaining_content' if info section exists, None otherwise
+        """
+        # Check if document has YAML header
+        if not document_content.startswith('---'):
+            return None
+
+        # Split by YAML header
+        parts = document_content.split('---\n', 2)
+        if len(parts) < 3:
+            return None
+
+        # After YAML header
+        after_yaml = parts[2]
+
+        # Check for info-section marker
+        if not after_yaml.strip().startswith('<!-- info-section -->'):
+            return None
+
+        lines = after_yaml.strip().split('\n')
+
+        # Skip the info-section comment
+        if lines[0] == '<!-- info-section -->':
+            lines.pop(0)
+        else:
+            return None
+
+        # Collect info lines (lines starting with >)
+        info_lines = []
+        while lines and lines[0].startswith('> '):
+            info_lines.append(lines.pop(0)[2:])  # Remove '> ' prefix
+
+        if not info_lines:
+            return None
+
+        # Parse info as YAML
+        try:
+            info_dict = yaml.safe_load('\n'.join(info_lines))
+            # Convert date/datetime objects to ISO strings
+            info_dict = self._convert_dates_to_iso(info_dict)
+        except yaml.YAMLError:
+            return None
+
+        # Build info content (for chunk content)
+        info_content_lines = ['<!-- info-section -->']
+        for key, value in info_dict.items():
+            info_content_lines.append(f'> {key}: {value}')
+
+        info_content = '\n'.join(info_content_lines)
+
+        # Remaining content is everything after info section
+        remaining_content = '\n'.join(lines).strip()
+
+        return {
+            'info': info_dict,
+            'content': info_content,
+            'remaining_content': remaining_content
+        }
 
     def _generate_slug(self, heading_text: str) -> str:
         """

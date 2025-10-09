@@ -102,20 +102,23 @@ class PathResolver:
         filename = f"{doc_type}-{feature_id}.md"
         full_path = base_path / filename
 
-        # Check for .new.md version
-        resolved_path, is_new_file = self._check_new_md_version(full_path)
-
         # Verify file exists
-        if not os.path.exists(resolved_path):
-            raise FileNotFoundError(f"RBT document not found: {resolved_path}")
+        if not os.path.exists(full_path):
+            raise FileNotFoundError(
+                f"RBT document not found\n"
+                f"Expected path: {full_path}\n"
+                f"Please verify:\n"
+                f"  1. Project directory exists: {base_path}\n"
+                f"  2. Filename is correct: {filename}\n"
+                f"  3. doc_type and feature_id match"
+            )
 
         return PathInfo(
             project_id=project_id,
             feature_id=feature_id,
             doc_type=doc_type,
-            file_path=str(resolved_path),
-            is_rbt=True,
-            is_new_file=is_new_file
+            file_path=str(full_path),
+            is_rbt=True
         )
 
     def _resolve_task_document(
@@ -168,55 +171,44 @@ class PathResolver:
         # Try exact match first
         filename = f"TASK-{file_path}.md"
         full_path = base_path / filename
-        resolved_path, is_new_file = self._check_new_md_version(full_path)
 
-        if os.path.exists(resolved_path):
+        if os.path.exists(full_path):
             return PathInfo(
                 project_id=project_id,
                 feature_id=feature_id,
                 doc_type="TASK",
-                file_path=str(resolved_path),
-                is_rbt=True,
-                is_new_file=is_new_file
+                file_path=str(full_path),
+                is_rbt=True
             )
 
         # Exact match failed, try glob matching for partial IDs (e.g., "006" → TASK-006-*.md)
         search_pattern = str(base_path / f"TASK-{file_path}-*.md")
         matches = glob(search_pattern)
 
-        # Also search for .new.md versions
-        search_pattern_new = str(base_path / f"TASK-{file_path}-*.new.md")
-        matches_new = glob(search_pattern_new)
+        if len(matches) == 0:
+            raise FileNotFoundError(
+                f"TASK document not found\n"
+                f"Searched for: TASK-{file_path}*.md in {base_path}\n"
+                f"Please verify:\n"
+                f"  1. Tasks directory exists: {base_path}\n"
+                f"  2. TASK identifier is correct: {file_path}"
+            )
 
-        # Combine and deduplicate (prefer .new.md)
-        all_matches = set()
-        for match in matches_new:
-            all_matches.add(match)
-        for match in matches:
-            # Only add .md if no .new.md version exists
-            new_version = match.replace(".md", ".new.md")
-            if new_version not in all_matches:
-                all_matches.add(match)
-
-        all_matches = list(all_matches)
-
-        if len(all_matches) == 0:
-            raise FileNotFoundError(f"TASK document not found matching TASK-{file_path}*.md in {base_path}")
-
-        if len(all_matches) > 1:
-            raise ValueError(f"Ambiguous TASK identifier '{file_path}': found {len(all_matches)} matches: {[Path(m).name for m in all_matches]}")
+        if len(matches) > 1:
+            raise ValueError(
+                f"Ambiguous TASK identifier '{file_path}'\n"
+                f"Found {len(matches)} matches:\n" +
+                "\n".join(f"  - {Path(m).name}" for m in matches) +
+                "\n\nPlease provide full TASK filename to disambiguate."
+            )
 
         # Single match found
-        resolved_path = all_matches[0]
-        is_new_file = resolved_path.endswith(".new.md")
-
         return PathInfo(
             project_id=project_id,
             feature_id=feature_id,
             doc_type="TASK",
-            file_path=str(resolved_path),
-            is_rbt=True,
-            is_new_file=is_new_file
+            file_path=str(matches[0]),
+            is_rbt=True
         )
 
     def _resolve_task_fuzzy(self, project_id: str, task_number: str) -> PathInfo:
@@ -245,31 +237,24 @@ class PathResolver:
         search_pattern = str(features_base / "*" / "tasks" / f"TASK-{task_number}-*.md")
         matches = glob(search_pattern)
 
-        # Also search for .new.md versions
-        search_pattern_new = str(features_base / "*" / "tasks" / f"TASK-{task_number}-*.new.md")
-        matches_new = glob(search_pattern_new)
+        if len(matches) == 0:
+            raise FileNotFoundError(
+                f"TASK document not found\n"
+                f"Searched for: TASK-{task_number}-*.md in any feature\n"
+                f"Search base: {features_base}\n"
+                f"Please verify TASK number is correct: {task_number}"
+            )
 
-        # Combine and deduplicate (prefer .new.md)
-        all_matches = set()
-        for match in matches_new:
-            all_matches.add(match)
-        for match in matches:
-            # Only add .md if no .new.md version exists
-            new_version = match.replace(".md", ".new.md")
-            if new_version not in all_matches:
-                all_matches.add(match)
-
-        all_matches = list(all_matches)
-
-        if len(all_matches) == 0:
-            raise FileNotFoundError(f"TASK document not found matching TASK-{task_number}-*.md in any feature")
-
-        if len(all_matches) > 1:
-            raise ValueError(f"Ambiguous TASK ID: found {len(all_matches)} matches: {[Path(m).name for m in all_matches]}")
+        if len(matches) > 1:
+            raise ValueError(
+                f"Ambiguous TASK ID '{task_number}'\n"
+                f"Found {len(matches)} matches:\n" +
+                "\n".join(f"  - {Path(m).relative_to(features_base)}" for m in matches) +
+                "\n\nPlease specify feature_id to disambiguate."
+            )
 
         # Single match found
-        resolved_path = all_matches[0]
-        is_new_file = resolved_path.endswith(".new.md")
+        resolved_path = matches[0]
 
         # Extract feature_id from path
         # Path format: .../features/{feature_id}/tasks/TASK-{task_number}-*.md
@@ -282,54 +267,39 @@ class PathResolver:
             feature_id=feature_id,
             doc_type="TASK",
             file_path=str(resolved_path),
-            is_rbt=True,
-            is_new_file=is_new_file
+            is_rbt=True
         )
 
     def _resolve_general_file(self, project_id: str, file_path: str) -> PathInfo:
         """
         Resolve general file path (non-RBT).
 
+        Automatically handles "docs/" prefix in file_path:
+        - "docs/todos/xxx.md" → {root}/{project_id}/docs/todos/xxx.md
+        - "todos/xxx.md" → {root}/{project_id}/docs/todos/xxx.md
+
         @TASK: TASK-001-PathResolver
         """
-        # Build general file path
-        full_path = Path(self.root_dir) / project_id / "docs" / file_path
+        # Automatically handle "docs/" prefix
+        if file_path.startswith("docs/"):
+            # Remove "docs/" prefix to avoid duplication
+            relative_path = file_path[5:]
+        else:
+            # No "docs/" prefix, use as-is
+            relative_path = file_path
 
-        # Check for .new.md version
-        resolved_path, is_new_file = self._check_new_md_version(full_path)
+        # Build general file path (always under docs/)
+        full_path = Path(self.root_dir) / project_id / "docs" / relative_path
 
-        # Verify file exists
-        if not os.path.exists(resolved_path):
-            raise FileNotFoundError(f"General file not found: {resolved_path}")
+        # Check if file exists (but don't raise error)
+        file_exists = os.path.exists(full_path)
 
         return PathInfo(
             project_id=project_id,
             feature_id=None,
             doc_type=None,
-            file_path=str(resolved_path),
+            file_path=str(full_path),
             is_rbt=False,
-            is_new_file=is_new_file
+            file_exists=file_exists
         )
 
-    def _check_new_md_version(self, original_path: Path) -> tuple[str, bool]:
-        """
-        Check if .new.md version exists and prefer it.
-
-        Args:
-            original_path: Original file path (e.g., file.md)
-
-        Returns:
-            Tuple of (resolved_path, is_new_file)
-
-        @TASK: TASK-001-PathResolver
-        """
-        # Handle both .md and non-.md files
-        if original_path.suffix == ".md":
-            new_version = original_path.with_suffix(".new.md")
-        else:
-            new_version = Path(str(original_path) + ".new")
-
-        if os.path.exists(new_version):
-            return str(new_version), True
-
-        return str(original_path), False

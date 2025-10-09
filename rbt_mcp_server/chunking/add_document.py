@@ -10,7 +10,10 @@ knowledge graph. It orchestrates the entire pipeline from document reading to ch
 synchronization.
 """
 
+import os
 import logging
+import asyncio
+import shutil
 from typing import Optional
 from pathlib import Path
 
@@ -24,137 +27,222 @@ from .models import ChunkMetadata, SyncResult
 logger = logging.getLogger(__name__)
 
 
+def _get_graphiti_client() -> GraphitiClient:
+    """
+    Create GraphitiClient from environment variables.
+
+    This is a local version to avoid circular imports with graphiti_tools.
+    """
+    neo4j_uri = os.environ.get("NEO4J_URI")
+    neo4j_user = os.environ.get("NEO4J_USER")
+    neo4j_password = os.environ.get("NEO4J_PASSWORD")
+    openai_api_key = os.environ.get("OPENAI_API_KEY")
+
+    if not all([neo4j_uri, neo4j_user, neo4j_password, openai_api_key]):
+        raise ValueError(
+            "Missing required environment variables. Please set: "
+            "NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, OPENAI_API_KEY"
+        )
+
+    return GraphitiClient(
+        neo4j_uri=neo4j_uri,
+        neo4j_user=neo4j_user,
+        neo4j_password=neo4j_password,
+        openai_api_key=openai_api_key,
+    )
+
+# Valid RBT document types
+VALID_RBT_TYPES = {"REQ", "BP", "TASK"}
+
+
 async def add_document(
+    new_file_path: str,
     project_id: str,
     feature_id: Optional[str],
     doc_type: Optional[str],
     file_path: Optional[str],
     root_dir: str,
-    graphiti_client: GraphitiClient
+    graphiti_client: GraphitiClient,
+    sync_mode: bool = False
 ) -> SyncResult:
     """
-    Add or update a document in Graphiti by chunking it and syncing changes.
+    Compare new file with ROOT original file and sync differences to Graphiti.
 
     @REQ: REQ-graphiti-chunk-mcp
     @BP: BP-graphiti-chunk-mcp
     @TASK: TASK-006-AddDocument
 
-    This is the main entry point for the document chunking and syncing pipeline.
+    This is the main entry point for document comparison and syncing pipeline.
     It performs the following steps:
-    1. Resolves document path using PathResolver
-    2. Reads document content
-    3. Chunks document based on doc_type (RBT or Markdown)
-    4. Searches for existing chunks in Graphiti
-    5. Compares old and new chunks to identify changes
+    1. Reads new file content
+    2. Uses PathResolver to locate ROOT original file
+    3. Reads ROOT original file content
+    4. Chunks both new and old files
+    5. Compares chunks to identify changes
     6. Synchronizes changes to Graphiti (add/update/delete episodes)
     7. Returns sync results
 
     Args:
+        new_file_path: Absolute path to the new/modified file
         project_id: Project identifier (e.g., 'knowledge-smith')
         feature_id: Feature identifier (e.g., 'graphiti-chunk-mcp'), optional for general docs
-        doc_type: Document type (e.g., 'REQ', 'BP', 'TASK', or custom types like 'Guide')
-        file_path: Optional file path for general documents or TASK identifier
+        doc_type: Document type (e.g., 'REQ', 'BP', 'TASK', or None for general docs)
+        file_path: TASK identifier or relative path for general documents
         root_dir: Root directory for document resolution
         graphiti_client: GraphitiClient instance for Graphiti operations
+        sync_mode: If True, wait for Graphiti sync to complete (for testing).
+                   If False (default), schedule Graphiti sync in background and return immediately.
 
     Returns:
-        SyncResult containing statistics about added, updated, deleted, and unchanged chunks
+        SyncResult containing statistics about added, updated, deleted, and unchanged chunks.
+        Note: In background mode (sync_mode=False), the sync is scheduled but may not be
+        complete when this function returns.
 
     Raises:
-        FileNotFoundError: If document file cannot be found
+        FileNotFoundError: If new file or ROOT original file cannot be found
         ValueError: If invalid parameters provided
         RuntimeError: If Graphiti operations fail
 
     Examples:
-        >>> # Add RBT document
+        >>> # Sync TASK document
         >>> async with GraphitiClient(...) as client:
         ...     result = await add_document(
+        ...         new_file_path="/path/to/TASK-006-AddDocument.md",
         ...         project_id="knowledge-smith",
         ...         feature_id="graphiti-chunk-mcp",
         ...         doc_type="TASK",
         ...         file_path="006",
-        ...         root_dir="/path/to/docs",
+        ...         root_dir="/path/to/root",
         ...         graphiti_client=client
         ...     )
         ...     print(f"Added: {len(result.added)}, Updated: {len(result.updated)}")
-
-        >>> # Add general Markdown document
-        >>> result = await add_document(
-        ...     project_id="knowledge-smith",
-        ...     feature_id=None,
-        ...     doc_type="Guide",
-        ...     file_path="architecture/overview.md",
-        ...     root_dir="/path/to/docs",
-        ...     graphiti_client=client
-        ... )
     """
-    logger.info(f"Starting add_document: project_id={project_id}, feature_id={feature_id}, "
+    logger.info(f"Starting add_document: new_file={new_file_path}, "
+                f"project_id={project_id}, feature_id={feature_id}, "
                 f"doc_type={doc_type}, file_path={file_path}")
 
     try:
-        # Step 1: Resolve document path
-        logger.debug("Step 1: Resolving document path")
-        path_resolver = PathResolver(root_dir=root_dir)
-        path_info = path_resolver.resolve(
-            project_id=project_id,
-            feature_id=feature_id,
-            doc_type=doc_type,
-            file_path=file_path
-        )
-        logger.info(f"Resolved path: {path_info.file_path} (is_rbt={path_info.is_rbt}, "
-                   f"is_new_file={path_info.is_new_file})")
+        # Step 0: Validate parameters
+        logger.debug("Step 0: Validating parameters")
 
-        # Step 2: Read document content
-        logger.debug("Step 2: Reading document content")
-        with open(path_info.file_path, 'r', encoding='utf-8') as f:
-            document_content = f.read()
-        logger.info(f"Read {len(document_content)} characters from document")
+        # Validate doc_type
+        if doc_type is not None and doc_type not in VALID_RBT_TYPES:
+            raise ValueError(
+                f"Invalid doc_type: '{doc_type}'. "
+                f"Must be one of {sorted(VALID_RBT_TYPES)} for RBT documents, or None for general documents.\n"
+                f"For general documents (e.g., todos, guides), set doc_type=None and use file_path "
+                f"(e.g., file_path='todos/TODO-001.md')."
+            )
 
-        # Step 3: Chunk document based on doc_type
-        logger.debug("Step 3: Chunking document")
+        # Step 1: Validate and read new file
+        logger.debug("Step 1: Reading new file")
+        if not os.path.exists(new_file_path):
+            raise FileNotFoundError(f"New file does not exist: {new_file_path}")
+
+        with open(new_file_path, 'r', encoding='utf-8') as f:
+            new_content = f.read()
+        logger.info(f"Read {len(new_content)} characters from new file")
+
+        # Step 2: Use PathResolver to locate ROOT original file
+        logger.debug("Step 2: Resolving ROOT original file")
+        resolver = PathResolver(root_dir=root_dir)
+
+        try:
+            old_path_info = resolver.resolve(
+                project_id=project_id,
+                feature_id=feature_id,
+                doc_type=doc_type,
+                file_path=file_path
+            )
+        except FileNotFoundError as e:
+            # Enhance error message
+            raise FileNotFoundError(
+                f"Could not find ROOT original file\n"
+                f"Please check parameters:\n"
+                f"  project_id: {project_id}\n"
+                f"  feature_id: {feature_id}\n"
+                f"  doc_type: {doc_type}\n"
+                f"  file_path: {file_path}\n"
+                f"Original error: {e}"
+            ) from e
+
+        logger.info(f"Resolved ROOT file path: {old_path_info.file_path} (exists={old_path_info.file_exists})")
+
+        # Step 3: Read ROOT original file content (if exists)
+        if not old_path_info.file_exists:
+            # ROOT file does not exist - treat as new document
+            logger.info(f"ROOT file does not exist, treating as new document: {old_path_info.file_path}")
+            old_chunks = []
+        else:
+            # ROOT file exists - read and chunk it
+            logger.debug("Step 3: Reading ROOT original file")
+            with open(old_path_info.file_path, 'r', encoding='utf-8') as f:
+                old_content = f.read()
+            logger.info(f"Read {len(old_content)} characters from ROOT file")
+
+            # Chunk ROOT file
+            logger.debug("Step 3b: Chunking ROOT file")
+            old_chunks = _chunk_document(
+                document_content=old_content,
+                project_id=project_id,
+                feature_id=feature_id or old_path_info.feature_id,
+                doc_type=doc_type or old_path_info.doc_type
+            )
+            logger.info(f"Created {len(old_chunks)} chunks from ROOT file")
+
+        # Step 4: Chunk new file
+        logger.debug("Step 4: Chunking new file")
         new_chunks = _chunk_document(
-            document_content=document_content,
-            path_info=path_info,
-            doc_type=doc_type
+            document_content=new_content,
+            project_id=project_id,
+            feature_id=feature_id or old_path_info.feature_id,
+            doc_type=doc_type or old_path_info.doc_type
         )
-        logger.info(f"Created {len(new_chunks)} chunks from document")
+        logger.info(f"Created {len(new_chunks)} chunks from new file")
 
-        # Step 4: Search for existing chunks in Graphiti
-        logger.debug("Step 4: Searching for existing chunks in Graphiti")
-        old_chunks = await _search_existing_chunks(
-            graphiti_client=graphiti_client,
-            new_chunks=new_chunks,
-            project_id=project_id
-        )
-        logger.info(f"Found {len(old_chunks)} existing chunks in Graphiti")
-
-        # Step 5: Compare old and new chunks
-        logger.debug("Step 5: Comparing old and new chunks")
+        # Step 5: Compare chunks
+        logger.debug("Step 5: Comparing chunks")
         comparator = ChunkComparator()
         sync_result = comparator.compare(old_chunks=old_chunks, new_chunks=new_chunks)
         logger.info(f"Comparison result: {len(sync_result.added)} added, "
                    f"{len(sync_result.updated)} updated, {len(sync_result.deleted)} deleted, "
                    f"{sync_result.unchanged} unchanged")
 
-        # Step 6: Synchronize changes to Graphiti
-        logger.debug("Step 6: Synchronizing changes to Graphiti")
-        await _sync_chunks_to_graphiti(
-            graphiti_client=graphiti_client,
-            new_chunks=new_chunks,
-            sync_result=sync_result,
-            project_id=project_id
-        )
-        logger.info("Successfully synchronized all changes to Graphiti")
+        # Step 6: Update ROOT file immediately after comparison
+        logger.debug("Step 6: Updating ROOT file")
+        _update_root_file(new_file_path, old_path_info.file_path)
+        logger.info(f"Updated ROOT file: {old_path_info.file_path}")
 
-        # Step 7: Return sync results
+        # Step 7: Synchronize changes to Graphiti
+        if sync_mode:
+            # Synchronous mode: Wait for Graphiti sync to complete
+            logger.debug("Step 7: Synchronizing changes to Graphiti (sync mode)")
+            await _sync_chunks_to_graphiti(
+                graphiti_client=graphiti_client,
+                new_chunks=new_chunks,
+                sync_result=sync_result,
+                project_id=project_id
+            )
+            logger.info("Successfully synchronized all changes to Graphiti (sync mode)")
+        else:
+            # Asynchronous mode: Schedule background synchronization
+            logger.debug("Step 7: Scheduling background synchronization to Graphiti")
+            asyncio.create_task(
+                _sync_chunks_to_graphiti_background(
+                    new_chunks=new_chunks,
+                    sync_result=sync_result,
+                    project_id=project_id
+                )
+            )
+            logger.info("Background synchronization task scheduled")
+
+        # Step 8: Return sync results
         logger.info(f"add_document completed successfully. Total chunks: {sync_result.total_chunks}")
         return sync_result
 
-    except FileNotFoundError as e:
-        logger.error(f"Document file not found: {e}")
+    except FileNotFoundError:
         raise
-    except ValueError as e:
-        logger.error(f"Invalid parameters: {e}")
+    except ValueError:
         raise
     except Exception as e:
         logger.error(f"Unexpected error in add_document: {e}", exc_info=True)
@@ -163,7 +251,8 @@ async def add_document(
 
 def _chunk_document(
     document_content: str,
-    path_info,
+    project_id: str,
+    feature_id: Optional[str],
     doc_type: Optional[str]
 ) -> list[ChunkMetadata]:
     """
@@ -175,15 +264,15 @@ def _chunk_document(
 
     Args:
         document_content: Raw document content
-        path_info: PathInfo object with resolved path information
+        project_id: Project identifier
+        feature_id: Feature identifier (optional)
         doc_type: Document type (None for general markdown files)
 
     Returns:
         List of ChunkMetadata objects
     """
-    # For general files (doc_type=None), derive a type from the file path
+    # For general files (doc_type=None), use "General" as default
     if doc_type is None:
-        # Use "General" as default for non-RBT documents
         doc_type = "General"
 
     # Determine if this is an RBT document
@@ -195,8 +284,8 @@ def _chunk_document(
         chunker = RBTChunker()
         chunks = chunker.chunk(
             document_content=document_content,
-            project_id=path_info.project_id,
-            feature_id=path_info.feature_id,
+            project_id=project_id,
+            feature_id=feature_id,
             doc_type=doc_type
         )
     else:
@@ -205,114 +294,88 @@ def _chunk_document(
         chunker = MarkdownChunker()
         chunks = chunker.chunk(
             document_content=document_content,
-            project_id=path_info.project_id,
-            feature_id=path_info.feature_id,
+            project_id=project_id,
+            feature_id=feature_id,
             doc_type=doc_type,
-            file_path=path_info.file_path
+            file_path=""  # File path not needed for chunking
         )
 
     return chunks
 
 
-async def _search_existing_chunks(
-    graphiti_client: GraphitiClient,
-    new_chunks: list[ChunkMetadata],
-    project_id: str
-) -> list[ChunkMetadata]:
+
+
+def _update_root_file(new_file_path: str, root_file_path: str) -> None:
     """
-    Search for existing chunks in Graphiti by parent_document_id.
+    Update ROOT file by copying new file content.
 
     @REQ: REQ-graphiti-chunk-mcp
     @BP: BP-graphiti-chunk-mcp
     @TASK: TASK-006-AddDocument
 
-    This function searches Graphiti for existing chunks that belong to the same
-    parent document. It uses the parent_document_id from the new chunks to query.
+    Args:
+        new_file_path: Path to the new/modified file
+        root_file_path: Path to the ROOT original file
+
+    Raises:
+        RuntimeError: If file copy fails
+    """
+    try:
+        # Ensure parent directory exists
+        root_dir = Path(root_file_path).parent
+        root_dir.mkdir(parents=True, exist_ok=True)
+
+        # Copy new file to ROOT location
+        shutil.copy2(new_file_path, root_file_path)
+        logger.info(f"Successfully updated ROOT file: {root_file_path}")
+    except Exception as e:
+        logger.error(f"Failed to update ROOT file {root_file_path}: {e}", exc_info=True)
+        raise RuntimeError(f"Failed to update ROOT file: {e}") from e
+
+
+async def _sync_chunks_to_graphiti_background(
+    new_chunks: list[ChunkMetadata],
+    sync_result: SyncResult,
+    project_id: str
+) -> None:
+    """
+    Background wrapper for Graphiti synchronization with error handling.
+
+    @REQ: REQ-graphiti-chunk-mcp
+    @BP: BP-graphiti-chunk-mcp
+    @TASK: TASK-006-AddDocument
+
+    This function creates its own GraphitiClient to avoid connection issues
+    from the parent context closing. Any errors are logged but not raised.
+
+    Note: ROOT file is already updated in the main flow before this background task starts.
 
     Args:
-        graphiti_client: GraphitiClient instance
-        new_chunks: List of new chunks (used to get parent_document_id)
-        project_id: Project identifier for filtering search results
-
-    Returns:
-        List of ChunkMetadata objects representing existing chunks
+        new_chunks: List of new ChunkMetadata objects
+        sync_result: SyncResult from comparison
+        project_id: Project identifier for group_id
     """
-    if not new_chunks:
-        return []
-
-    # Get parent_document_id from first chunk (all chunks share the same parent)
-    parent_document_id = new_chunks[0].metadata["parent_document_id"]
-    logger.debug(f"Searching for existing chunks with parent_document_id={parent_document_id}")
-
-    # Search for chunks with this parent_document_id
-    # We search using parent_document_id as the query
-    search_results = await graphiti_client.search_nodes(
-        query=f"parent_document_id: {parent_document_id}",
-        group_ids=[project_id],
-        max_nodes=1000  # Set high limit to get all chunks
-    )
-
-    # Convert search results back to ChunkMetadata
-    # Note: The search returns edge facts, we need to parse chunk metadata from episode content
-    old_chunks: list[ChunkMetadata] = []
-
-    # For each search result, we need to get the associated episodes and extract chunk data
-    # Since GraphitiClient.search_nodes returns edges, we need a different approach
-    # We'll use get_episodes to retrieve chunks stored as episodes
     try:
-        episodes = await graphiti_client.get_episodes(
-            group_ids=[project_id],
-            last_n=1000  # Get many episodes to ensure we capture all chunks
-        )
+        logger.info(f"Starting background Graphiti synchronization for project: {project_id}")
 
-        # Filter episodes by parent_document_id and reconstruct ChunkMetadata
-        # Extract project_id+feature_id prefix from parent_document_id for matching
-        # Format: parent_document_id = {project_id}+{feature_id}+{doc_type}
-        # Format: chunk_id = {project_id}+{feature_id}+{section_id}
-        # We match by checking if episode name starts with the same project_id+feature_id prefix
-        parent_parts = parent_document_id.split('+')
-        if len(parent_parts) < 2:
-            logger.warning(f"Invalid parent_document_id format: {parent_document_id}")
-            return []
+        # Create a new GraphitiClient for this background task
+        graphiti_client = _get_graphiti_client()
 
-        # Build prefix: project_id + feature_id
-        prefix = '+'.join(parent_parts[:2])
+        async with graphiti_client:
+            await _sync_chunks_to_graphiti(
+                graphiti_client=graphiti_client,
+                new_chunks=new_chunks,
+                sync_result=sync_result,
+                project_id=project_id
+            )
 
-        for episode in episodes:
-            episode_name = episode.get('name', '')
-
-            # Check if this episode belongs to the same document (same project+feature prefix)
-            if episode_name.startswith(prefix + '+'):
-                # Try to reconstruct chunk from episode
-                # The episode name should be the chunk_id
-                chunk_id = episode['name']
-
-                # We need to extract chunk metadata from episode content
-                # For simplicity, we'll create a minimal ChunkMetadata
-                # In a real implementation, we might store chunk metadata in the episode
-
-                old_chunks.append(ChunkMetadata(
-                    metadata={
-                        "chunk_id": chunk_id,
-                        "parent_document_id": parent_document_id,
-                        "project_id": project_id,
-                        "feature_id": None,  # Will be parsed from chunk_id
-                        "doc_type": '',  # Will be parsed from parent_document_id
-                        "section_id": None,
-                        "section_title": None,
-                        "section_summary": None,
-                        "document_metadata": {},
-                        "document_info": {}
-                    },
-                    content=episode.get('content', '')
-                ))
-
+        logger.info(f"Background Graphiti synchronization completed successfully for project: {project_id}")
     except Exception as e:
-        logger.warning(f"Failed to retrieve existing chunks: {e}. Treating as new document.")
-        return []
-
-    logger.debug(f"Retrieved {len(old_chunks)} existing chunks")
-    return old_chunks
+        logger.error(
+            f"Background Graphiti synchronization failed for project {project_id}: {e}",
+            exc_info=True
+        )
+        # Don't raise - this is a background task
 
 
 async def _sync_chunks_to_graphiti(

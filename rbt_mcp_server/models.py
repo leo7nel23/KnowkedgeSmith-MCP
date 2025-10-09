@@ -21,7 +21,7 @@ class PathInfo:
         doc_type: Optional document type ('REQ', 'BP', 'TASK')
         file_path: Complete absolute file path
         is_rbt: True if RBT standard document, False if general document
-        is_new_file: True if reading from .new.md version
+        file_exists: True if the file exists at file_path (default: True for RBT documents)
 
     @REQ: REQ-rbt-mcp-tool
     @BP: BP-rbt-mcp-tool
@@ -32,4 +32,4 @@ class PathInfo:
     doc_type: Optional[str]
     file_path: str
     is_rbt: bool
-    is_new_file: bool
+    file_exists: bool = True
