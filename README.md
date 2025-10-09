@@ -72,6 +72,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
       "type": "stdio",
       "command": "rbt-mcp-server",
       "env": {
+        "RBT_ROOT_DIR": "path/to/doc/root",
         "NEO4J_URI": "bolt://localhost:7687",
         "NEO4J_USER": "neo4j",
         "NEO4J_PASSWORD": "your-password",
