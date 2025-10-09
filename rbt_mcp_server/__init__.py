@@ -5,4 +5,4 @@ RBT MCP Server - MCP tool for editing RBT documents.
 @BP: BP-rbt-mcp-tool
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
