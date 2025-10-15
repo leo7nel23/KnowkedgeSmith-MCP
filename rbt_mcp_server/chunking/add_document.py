@@ -14,6 +14,7 @@ import os
 import logging
 import asyncio
 import shutil
+import re
 from typing import Optional
 from pathlib import Path
 
@@ -53,6 +54,36 @@ def _get_graphiti_client() -> GraphitiClient:
 
 # Valid RBT document types
 VALID_RBT_TYPES = {"REQ", "BP", "TASK"}
+
+
+def _extract_document_id_from_frontmatter(content: str) -> Optional[str]:
+    """
+    Extract document ID from YAML frontmatter.
+
+    Args:
+        content: Document content with YAML frontmatter
+
+    Returns:
+        Document ID (e.g., "TASK-001-AddDocument") or None if not found
+
+    Example:
+        >>> content = "---\\nid: TASK-001-AddDocument\\n---\\n# Title"
+        >>> _extract_document_id_from_frontmatter(content)
+        'TASK-001-AddDocument'
+    """
+    # Match YAML frontmatter (between --- delimiters)
+    frontmatter_match = re.match(r'^---\s*\n(.*?)\n---', content, re.DOTALL)
+    if not frontmatter_match:
+        return None
+
+    frontmatter = frontmatter_match.group(1)
+
+    # Extract 'id' field from frontmatter
+    id_match = re.search(r'^id:\s*(.+?)\s*$', frontmatter, re.MULTILINE)
+    if not id_match:
+        return None
+
+    return id_match.group(1).strip()
 
 
 async def add_document(
@@ -142,6 +173,21 @@ async def add_document(
         with open(new_file_path, 'r', encoding='utf-8') as f:
             new_content = f.read()
         logger.info(f"Read {len(new_content)} characters from new file")
+
+        # Step 1.5: For TASK documents, extract full task identifier from frontmatter if needed
+        if doc_type == "TASK" and file_path:
+            # Check if file_path is a simple number (e.g., "001")
+            # If so, try to extract full task ID from document frontmatter
+            if file_path.replace("TASK-", "").replace("-", "").isdigit():
+                logger.debug("Step 1.5: Extracting full TASK identifier from frontmatter")
+                doc_id = _extract_document_id_from_frontmatter(new_content)
+                if doc_id and doc_id.startswith("TASK-"):
+                    # Extract the full task identifier (e.g., "TASK-001-AddDocument" → "001-AddDocument")
+                    task_full_id = doc_id.replace("TASK-", "", 1)
+                    logger.info(f"Extracted full TASK identifier from frontmatter: {task_full_id}")
+                    file_path = task_full_id
+                else:
+                    logger.warning(f"Could not extract TASK ID from frontmatter, using original file_path: {file_path}")
 
         # Step 2: Use PathResolver to locate ROOT original file
         logger.debug("Step 2: Resolving ROOT original file")

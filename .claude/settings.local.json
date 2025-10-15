@@ -23,7 +23,11 @@
       "WebFetch(domain:github.com)",
       "WebSearch",
       "mcp__graphiti-memory__get_episodes",
-      "WebFetch(domain:raw.githubusercontent.com)"
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "mcp__graphiti-memory-server__search_memory_facts",
+      "mcp__graphiti-memory-server__search_memory_nodes",
+      "mcp__graphiti-memory-server__get_episodes",
+      "Read(//Users/devinlai/Develope/ai-magic-editor-ios/features/push-notification-api/**)"
     ],
     "deny": [],
     "ask": []

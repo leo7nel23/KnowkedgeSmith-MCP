@@ -6,6 +6,7 @@ RBT document chunker.
 @TASK: TASK-002-RBTChunker
 """
 
+import re
 from typing import Any, Dict, List, Optional
 from ..converter import MarkdownConverter
 from .models import ChunkMetadata
@@ -65,6 +66,9 @@ class RBTChunker:
             ...     doc_type="TASK"
             ... )
         """
+        # Store original content for raw extraction
+        self._document_content = document_content
+
         # Parse document to JSON structure
         doc_json = self.converter.to_json(document_content)
 
@@ -198,6 +202,15 @@ class RBTChunker:
         Returns:
             Markdown content string for the section
         """
+        section_id = section.get("id")
+
+        # Extract raw section content from original markdown
+        raw_content = self._extract_raw_section_content(section_id)
+
+        if raw_content:
+            return raw_content
+
+        # Fallback to JSON-based generation if raw extraction fails
         lines = []
 
         # Add section title
@@ -301,3 +314,51 @@ class RBTChunker:
         else:
             # Unknown block type, return empty string
             return ""
+
+    def _extract_raw_section_content(self, section_id: str) -> Optional[str]:
+        """
+        Extract raw section content from original markdown.
+
+        This method finds the section by its ID comment and extracts all content
+        until the next section ID comment or end of document.
+
+        @REQ: REQ-graphiti-chunk-mcp
+        @BP: BP-graphiti-chunk-mcp
+        @TASK: TASK-002-RBTChunker
+
+        Args:
+            section_id: Section ID to extract (e.g., "sec-data-structures")
+
+        Returns:
+            Raw markdown content for the section, or None if not found
+        """
+        if not hasattr(self, '_document_content'):
+            return None
+
+        content = self._document_content
+
+        # Pattern to match section ID comment: <!-- id: sec-xxx -->
+        section_pattern = rf'<!--\s*id:\s*{re.escape(section_id)}\s*-->'
+
+        # Find the section start
+        match = re.search(section_pattern, content)
+        if not match:
+            return None
+
+        start_pos = match.end()
+
+        # Find the next section ID comment or end of document
+        # Pattern: <!-- id: sec-xxx --> or <!-- id: blk-xxx -->
+        next_section_pattern = r'<!--\s*id:\s*sec-[\w-]+\s*-->'
+
+        next_match = re.search(next_section_pattern, content[start_pos:])
+
+        if next_match:
+            end_pos = start_pos + next_match.start()
+        else:
+            end_pos = len(content)
+
+        # Extract section content
+        section_content = content[start_pos:end_pos].strip()
+
+        return section_content

@@ -387,13 +387,14 @@ Content without summary.
             assert "section_id" in chunk.metadata
             assert "section_title" in chunk.metadata
             assert "section_summary" in chunk.metadata
-            assert "document_metadata" in chunk.metadata
-            assert "document_info" in chunk.metadata
 
             # Verify types
             assert isinstance(chunk.metadata["chunk_id"], str)
             assert isinstance(chunk.metadata["parent_document_id"], str)
             assert isinstance(chunk.metadata["project_id"], str)
             assert isinstance(chunk.metadata["doc_type"], str)
-            assert isinstance(chunk.metadata["document_metadata"], dict)
-            assert isinstance(chunk.metadata["document_info"], dict)
+
+            # Info chunk has special "info" field
+            if chunk.metadata["section_id"] == "sec-info":
+                assert "info" in chunk.metadata
+                assert isinstance(chunk.metadata["info"], dict)

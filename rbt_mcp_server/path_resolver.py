@@ -102,23 +102,22 @@ class PathResolver:
         filename = f"{doc_type}-{feature_id}.md"
         full_path = base_path / filename
 
-        # Verify file exists
-        if not os.path.exists(full_path):
-            raise FileNotFoundError(
-                f"RBT document not found\n"
-                f"Expected path: {full_path}\n"
-                f"Please verify:\n"
-                f"  1. Project directory exists: {base_path}\n"
-                f"  2. Filename is correct: {filename}\n"
-                f"  3. doc_type and feature_id match"
-            )
+        # Check for .new.md version first (priority)
+        new_md_path = base_path / f"{doc_type}-{feature_id}.new.md"
+        if os.path.exists(new_md_path):
+            full_path = new_md_path
+            file_exists = True
+        else:
+            # Check if regular .md file exists
+            file_exists = os.path.exists(full_path)
 
         return PathInfo(
             project_id=project_id,
             feature_id=feature_id,
             doc_type=doc_type,
             file_path=str(full_path),
-            is_rbt=True
+            is_rbt=True,
+            file_exists=file_exists
         )
 
     def _resolve_task_document(
@@ -156,10 +155,7 @@ class PathResolver:
             return self._resolve_task_fuzzy(project_id, task_number_pattern)
 
         # Normal mode: feature_id is a feature folder name
-        # Check if feature folder exists
         feature_path = Path(self.root_dir) / project_id / "features" / feature_id
-        if not os.path.exists(feature_path):
-            raise FileNotFoundError(f"Feature folder not found: {feature_path}")
 
         # file_path is required to identify specific TASK
         if not file_path:
@@ -178,23 +174,25 @@ class PathResolver:
                 feature_id=feature_id,
                 doc_type="TASK",
                 file_path=str(full_path),
-                is_rbt=True
+                is_rbt=True,
+                file_exists=True
             )
 
         # Exact match failed, try glob matching for partial IDs (e.g., "006" → TASK-006-*.md)
         search_pattern = str(base_path / f"TASK-{file_path}-*.md")
         matches = glob(search_pattern)
 
-        if len(matches) == 0:
-            raise FileNotFoundError(
-                f"TASK document not found\n"
-                f"Searched for: TASK-{file_path}*.md in {base_path}\n"
-                f"Please verify:\n"
-                f"  1. Tasks directory exists: {base_path}\n"
-                f"  2. TASK identifier is correct: {file_path}"
+        if len(matches) == 1:
+            # Single match found
+            return PathInfo(
+                project_id=project_id,
+                feature_id=feature_id,
+                doc_type="TASK",
+                file_path=str(matches[0]),
+                is_rbt=True,
+                file_exists=True
             )
-
-        if len(matches) > 1:
+        elif len(matches) > 1:
             raise ValueError(
                 f"Ambiguous TASK identifier '{file_path}'\n"
                 f"Found {len(matches)} matches:\n" +
@@ -202,18 +200,23 @@ class PathResolver:
                 "\n\nPlease provide full TASK filename to disambiguate."
             )
 
-        # Single match found
+        # No matches found - return path for new document
         return PathInfo(
             project_id=project_id,
             feature_id=feature_id,
             doc_type="TASK",
-            file_path=str(matches[0]),
-            is_rbt=True
+            file_path=str(full_path),
+            is_rbt=True,
+            file_exists=False
         )
 
     def _resolve_task_fuzzy(self, project_id: str, task_number: str) -> PathInfo:
         """
         Fuzzy search for TASK document across all features.
+
+        Note: Fuzzy mode does NOT support creating new documents since we can't
+        determine which feature the new TASK should belong to. Use explicit
+        feature_id for new documents.
 
         Args:
             project_id: Project identifier
@@ -242,7 +245,8 @@ class PathResolver:
                 f"TASK document not found\n"
                 f"Searched for: TASK-{task_number}-*.md in any feature\n"
                 f"Search base: {features_base}\n"
-                f"Please verify TASK number is correct: {task_number}"
+                f"Please verify TASK number is correct: {task_number}\n\n"
+                f"Note: To create a new TASK document, please specify the feature_id explicitly."
             )
 
         if len(matches) > 1:
@@ -267,7 +271,8 @@ class PathResolver:
             feature_id=feature_id,
             doc_type="TASK",
             file_path=str(resolved_path),
-            is_rbt=True
+            is_rbt=True,
+            file_exists=True
         )
 
     def _resolve_general_file(self, project_id: str, file_path: str) -> PathInfo:

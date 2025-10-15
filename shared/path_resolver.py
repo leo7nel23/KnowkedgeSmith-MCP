@@ -119,6 +119,14 @@ def resolve_path(
         file_path=file_path
     )
 
+    # Check if file exists (for backward compatibility)
+    if not path_info.file_exists:
+        raise FileNotFoundError(
+            f"Document not found: {path_info.file_path}\n"
+            f"Parameters: project_id={project_id}, feature_id={feature_id}, "
+            f"doc_type={doc_type}, file_path={file_path}"
+        )
+
     # Return the resolved file path
     return path_info.file_path
 
