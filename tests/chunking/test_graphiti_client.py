@@ -15,12 +15,18 @@ from rbt_mcp_server.chunking.graphiti_client import GraphitiClient
 from graphiti_core.nodes import EpisodeType
 
 
+class MockEpisode:
+    """Mock class for Episode returned by Graphiti."""
+    def __init__(self, uuid: str):
+        self.uuid = uuid
+
+
 class MockAddEpisodeResults:
     """Mock class for Graphiti AddEpisodeResults."""
     def __init__(self, episode_uuid: str, created_entities=None, created_edges=None):
-        self.episode_uuid = episode_uuid
-        self.created_entities = created_entities or []
-        self.created_edges = created_edges or []
+        self.episode = MockEpisode(episode_uuid)
+        self.nodes = created_entities or []
+        self.edges = created_edges or []
 
 
 class MockEpisodicNode:

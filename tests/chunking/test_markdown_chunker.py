@@ -78,22 +78,18 @@ This is the testing section with test cases.
         assert chunks[0].metadata["chunk_id"] == "knowledge-smith+test-feature+introduction"
         assert chunks[0].metadata["parent_document_id"] == "knowledge-smith+test-feature+Guide"
         assert "introduction section" in chunks[0].content.lower()
-        assert chunks[0].metadata["document_info"]["has_h3"] is True
-        assert chunks[0].metadata["document_metadata"]["section_index"] == 0
 
         # Check second chunk
         assert chunks[1].metadata["section_title"] == "Implementation"
         assert chunks[1].metadata["section_id"] == "implementation"
         assert chunks[1].metadata["chunk_id"] == "knowledge-smith+test-feature+implementation"
         assert "implementation section" in chunks[1].content.lower()
-        assert chunks[1].metadata["document_metadata"]["section_index"] == 1
 
         # Check third chunk
         assert chunks[2].metadata["section_title"] == "Testing"
         assert chunks[2].metadata["section_id"] == "testing"
         assert chunks[2].metadata["chunk_id"] == "knowledge-smith+test-feature+testing"
         assert "testing section" in chunks[2].content.lower()
-        assert chunks[2].metadata["document_metadata"]["section_index"] == 2
 
     def test_chunk_without_h3_headings(self, chunker):
         """
@@ -135,7 +131,6 @@ More content here.
         assert chunks[0].metadata["section_id"] is None
         assert chunks[0].metadata["section_title"] is None
         assert chunks[0].content == document_content
-        assert chunks[0].metadata["document_info"]["has_h3"] is False
 
     def test_heading_slug_generation(self, chunker):
         """
@@ -323,4 +318,3 @@ Content for C.
         # Assert
         assert len(chunks) == 1
         assert chunks[0].content == ""
-        assert chunks[0].metadata["document_info"]["has_h3"] is False

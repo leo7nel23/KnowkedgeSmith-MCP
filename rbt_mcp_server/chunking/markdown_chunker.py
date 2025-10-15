@@ -100,8 +100,17 @@ class MarkdownChunker:
             # Remove info section from content for h3 processing
             content_after_info = info_data["remaining_content"]
 
+        # Find all code block ranges (fenced code blocks with ```)
+        code_block_ranges = self._find_code_block_ranges(content_after_info)
+
         # Find all h3 headings and their positions
-        h3_matches = list(self.H3_PATTERN.finditer(content_after_info))
+        all_h3_matches = list(self.H3_PATTERN.finditer(content_after_info))
+
+        # Filter out h3 headings that are inside code blocks
+        h3_matches = [
+            match for match in all_h3_matches
+            if not self._is_inside_code_block(match.start(), code_block_ranges)
+        ]
 
         if not h3_matches:
             # No h3 headings found - return entire document as one chunk (if not already returned info chunk)
@@ -155,6 +164,60 @@ class MarkdownChunker:
             ))
 
         return chunks
+
+    def _find_code_block_ranges(self, content: str) -> List[tuple]:
+        """
+        Find all fenced code block ranges in the content.
+
+        @REQ: REQ-graphiti-chunk-mcp
+        @BP: BP-graphiti-chunk-mcp
+        @TASK: TASK-003-MarkdownChunker
+
+        Args:
+            content: Document content
+
+        Returns:
+            List of (start_pos, end_pos) tuples for each code block
+        """
+        code_block_pattern = re.compile(r'^```.*?$', re.MULTILINE)
+        matches = list(code_block_pattern.finditer(content))
+
+        ranges = []
+        i = 0
+        while i < len(matches):
+            # Opening fence
+            start_pos = matches[i].start()
+            # Find matching closing fence
+            if i + 1 < len(matches):
+                end_pos = matches[i + 1].end()
+                ranges.append((start_pos, end_pos))
+                i += 2  # Skip both opening and closing
+            else:
+                # Unclosed code block - treat rest of document as code
+                ranges.append((start_pos, len(content)))
+                break
+
+        return ranges
+
+    def _is_inside_code_block(self, position: int, code_block_ranges: List[tuple]) -> bool:
+        """
+        Check if a position is inside any code block.
+
+        @REQ: REQ-graphiti-chunk-mcp
+        @BP: BP-graphiti-chunk-mcp
+        @TASK: TASK-003-MarkdownChunker
+
+        Args:
+            position: Character position to check
+            code_block_ranges: List of (start, end) tuples
+
+        Returns:
+            True if position is inside a code block, False otherwise
+        """
+        for start, end in code_block_ranges:
+            if start <= position < end:
+                return True
+        return False
 
     def _convert_dates_to_iso(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """

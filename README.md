@@ -17,7 +17,7 @@ The RBT document editing功能已於 2025-10-09 封存，改用原生 Claude Cod
 
 **保留功能：**
 - ✅ chunking/ - 文件分塊與同步功能
-- ✅ graphiti_tools.py - Graphiti 記憶體功能（5 個工具）
+- ✅ graphiti_tools.py - Graphiti 記憶體功能（8 個工具）
 
 **如何恢復封存的代碼：**
 ```bash
@@ -38,11 +38,33 @@ git checkout -b restore-editor v-with-editor
 - **Incremental Sync**: Only update changed chunks, preserving unchanged content
 - **Neo4j Backend**: Store document chunks as episodes in Graphiti knowledge graph
 - **graphiti-memory Compatible**: Drop-in replacement with same search_nodes/search_facts API
-- **5 Graphiti Tools**: add_memory, search_nodes, search_facts, get_episodes, delete_episode
+- **8 MCP Tools**: add_document, search_memory_nodes, search_memory_facts, get_episodes, delete_episode, get_entity_edge, delete_entity_edge, clear_graph
 
 ## 📦 Installation
 
-### Option 1: Install from source (uv)
+### Prerequisites
+
+**1. Setup Neo4j Database**
+
+Using Docker (recommended):
+```bash
+docker run \
+  -p 7474:7474 \
+  -p 7687:7687 \
+  -e NEO4J_AUTH=neo4j/your-password \
+  --name neo4j \
+  neo4j:latest
+```
+
+Verify at: http://localhost:7474
+
+**2. Get OpenAI API Key**
+
+Required for Graphiti embeddings and graph operations.
+
+### Install MCP Server
+
+**Option 1: Install from source (uv)**
 
 ```bash
 # Clone repository
@@ -53,7 +75,7 @@ cd KnowledgeSmith
 uv pip install -e .
 ```
 
-### Option 2: Direct installation
+**Option 2: Direct installation**
 
 ```bash
 uv pip install rbt-mcp-server
@@ -68,11 +90,11 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
-    "graphiti-memory": {
+    "graphiti-memory-server": {
       "type": "stdio",
       "command": "rbt-mcp-server",
       "env": {
-        "RBT_ROOT_DIR": "path/to/doc/root",
+        "RBT_ROOT_DIR": "/path/to/your/document/root",
         "NEO4J_URI": "bolt://localhost:7687",
         "NEO4J_USER": "neo4j",
         "NEO4J_PASSWORD": "your-password",
@@ -83,19 +105,22 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 }
 ```
 
-**Note**:
-- `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`, `OPENAI_API_KEY` are required for Graphiti tools
+**Required Environment Variables**:
+- `RBT_ROOT_DIR`: Root directory for document comparison (required for add_document tool)
+- `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`: Neo4j database connection
+- `OPENAI_API_KEY`: OpenAI API key for Graphiti embeddings
 
 Or use full uv command:
 
 ```json
 {
   "mcpServers": {
-    "graphiti-memory": {
+    "graphiti-memory-server": {
       "type": "stdio",
       "command": "uv",
       "args": ["run", "rbt-mcp-server"],
       "env": {
+        "RBT_ROOT_DIR": "/path/to/your/document/root",
         "NEO4J_URI": "bolt://localhost:7687",
         "NEO4J_USER": "neo4j",
         "NEO4J_PASSWORD": "your-password",
@@ -106,9 +131,12 @@ Or use full uv command:
 }
 ```
 
-### 2. Set Environment Variables
+### 2. Set Environment Variables (Optional - if not using Claude Desktop)
 
 ```bash
+# Required for add_document tool
+export RBT_ROOT_DIR=/path/to/your/document/root
+
 # Required for Graphiti integration
 export NEO4J_URI=bolt://localhost:7687
 export NEO4J_USER=neo4j
@@ -124,25 +152,46 @@ rbt-mcp-server
 
 ## 📚 Available MCP Tools
 
-### Graphiti Memory Tools
+### Document Management
 
-1. **search_memory_nodes** - Search knowledge graph nodes (entities, preferences, procedures)
-2. **search_memory_facts** - Search knowledge graph facts (relationships)
-3. **get_episodes** - Retrieve recent memory episodes
-4. **delete_episode** - Delete specific episode
-5. **delete_entity_edge** - Delete entity relationship
+1. **add_document** - Sync documents to knowledge graph with automatic chunking
+   - Supports Markdown (chunked by H3 headings) and RBT documents
+   - Incremental sync: only updates changed chunks
+
+### Knowledge Graph Query
+
+2. **search_memory_nodes** - Search knowledge graph nodes (entities, preferences, procedures)
+3. **search_memory_facts** - Search knowledge graph facts (relationships)
+4. **get_episodes** - Retrieve recent memory episodes
+
+### Data Management
+
+5. **delete_episode** - Delete specific episode
+6. **get_entity_edge** - Get entity relationship edge by UUID
+7. **delete_entity_edge** - Delete entity relationship edge
+8. **clear_graph** - Clear all data from knowledge graph (⚠️ irreversible)
 
 ## 🔗 Graphiti Integration Usage
 
 ### Adding Documents to Knowledge Graph
 
+**General Markdown Documents:**
 ```python
-# The add_memory tool automatically chunks documents
-await add_memory(
-    name="TASK-001-PathResolver",
-    episode_body="<document content>",
-    group_id="knowledge-smith",
-    source="text"
+add_document(
+    new_file_path="/absolute/path/to/document.md",
+    project_id="my-project",
+    file_path="docs/guide.md"  # relative path for general docs
+)
+```
+
+**RBT Documents (REQ/BP/TASK):**
+```python
+add_document(
+    new_file_path="/absolute/path/to/TASK-001.md",
+    project_id="knowledge-smith",
+    feature_id="my-feature",
+    rbt_type="TASK",
+    file_path="001"  # task number for TASK documents
 )
 ```
 
@@ -176,6 +225,11 @@ This MCP server extends the original `graphiti-memory` MCP with document chunkin
   - Incremental updates: Only sync changed chunks
 
 **API Compatibility**: All `search_nodes`, `search_facts`, `get_episodes` functions maintain the same interface as graphiti-memory.
+
+## 📖 Documentation
+
+- **[Markdown Writing Guide](docs/guides/markdown-writing-guide.md)** - How to write Markdown documents that work well with the chunker
+- **[MCP Installation Guide](docs/guides/mcp-installation-guide.md)** - Detailed installation and usage instructions
 
 ## 🧪 Development
 
