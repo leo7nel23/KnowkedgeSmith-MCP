@@ -2,6 +2,10 @@
 
 MCP Server for **Graphiti memory and document chunking**. Previously included RBT document editing tools (now archived).
 
+<a href="https://glama.ai/mcp/servers/@leo7nel23/KnowkedgeSmith-MCP">
+  <img width="380" height="200" src="https://glama.ai/mcp/servers/@leo7nel23/KnowkedgeSmith-MCP/badge" alt="RBT Document Editor MCP server" />
+</a>
+
 ## 📦 Archive Notice
 
 ### RBT Document Editor Tools (Archived 2025-10-09)
